@@ -11,9 +11,9 @@ Les réponses sont utilisées uniquement pour préparer le module. Ne mettez pas
 
 ## 1. Identité
 
-- Nom et prénom :
+- Nom et prénom : Djedje Bradley
 - Adresse e-mail (université) : bradley.djedje@etu.univ-tlse2.fr
-- Année : [ ] M1 &nbsp;&nbsp; [ ] M2
+- Année : [X] M1 &nbsp;&nbsp; [ ] M2
 - Groupe de TD (si connu) :
 
 ## 2. Parcours
