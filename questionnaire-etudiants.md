@@ -13,17 +13,17 @@ Les réponses sont utilisées uniquement pour préparer le module. Ne mettez pas
 
 - Nom et prénom : Djedje Bradley
 - Adresse e-mail (université) : bradley.djedje@etu.univ-tlse2.fr
-- Année : [X] M1 &nbsp;&nbsp; [ ] M2
+- Année : [x] M1 &nbsp;&nbsp; [ ] M2
 - Groupe de TD (si connu) :
 
 ## 2. Parcours
 
-- Diplôme d'entrée (licence, BUT, école, autre) et année d'obtention :
-- Parcours précédent en informatique (formation, stages, alternance) :
-- Avez-vous déjà travaillé en entreprise dans le développement logiciel ? [ ] Oui &nbsp;&nbsp; [ ] Non
-  - Si oui, durée et type de poste :
-- Entreprise d'alternance ou de stage actuelle (secteur et taille, si vous le souhaitez) :
-- Rythme d'alternance : 3 semaines à l'université, 6 semaines en entreprise. Ce rythme pose-t-il une contrainte particulière pour le suivi du module ? :
+- Diplôme d'entrée (licence, BUT, école, autre) et année d'obtention : BUT informatique de blagnac, 2025
+- Parcours précédent en informatique (formation, stages, alternance) : stage et alternance
+- Avez-vous déjà travaillé en entreprise dans le développement logiciel ? [x] Oui &nbsp;&nbsp; [ ] Non
+  - Si oui, durée et type de poste : 4 mois
+- Entreprise d'alternance ou de stage actuelle (secteur et taille, si vous le souhaitez) : Semware, secteur de la semence
+- Rythme d'alternance : 3 semaines à l'université, 6 semaines en entreprise. Ce rythme pose-t-il une contrainte particulière pour le suivi du module ? : 1 mois / 1 mois a peu pres
 
 ## 3. Langages et outils
 
