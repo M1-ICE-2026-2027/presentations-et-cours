@@ -163,46 +163,56 @@ Dans la boucle TDD, `pyright` ajoute un cran de rouge avant même que `pytest` n
 
 ### Le cas `total` dans `calculator()`
 
-Dans `calculator()`, la variable `total` est d'abord un `Decimal` :
+L'historique de `master` contient le cas réel.
+Le commit `fe738ec` ajoute la règle de taxe, sur une variable `total` qui valait `0`, donc un `int`, avec une signature `-> int` :
 
 ```python
-total = Decimal("0")
-for book in self._borrowed_books:
-    taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, ROUND_HALF_UP)
-    total = total + prix_du_livre(book.isbn()) + taxe
-return total
+def calculator(self) -> int:
+    total = 0
+    for _book in self._borrowed_books:
+        total = total + 2 + (1 / total)
+    return total
 ```
 
-Python n'interdit rien ici. Rien n'empêche de réaffecter `total` avec une autre valeur :
+Python n'interdit rien. `1 / total` est une division vraie : elle renvoie un `float`.
+Après la première affectation, `total` n'est plus un `int`, alors que la variable et la signature le prétendent.
+Le type de la variable a changé en cours de route, et l'interpréteur n'a rien dit.
+
+`pyright` infère le type de `total` à chaque affectation et le compare au contrat de la signature.
+Il a signalé le retour (`reportReturnType` : un `float` n'est pas assignable à `int`).
+Le commit `af4c085` fait taire ce diagnostic au lieu de le traiter :
+
+```python
+return total  # pyright: ignore[reportReturnType]
+```
+
+Le filet a fonctionné, puis il a été coupé.
+Le vrai défaut était ailleurs, et aucun outil de types ne le montrait : au premier tour, `total` vaut `0` et `1 / total` lève `ZeroDivisionError`.
+Le test écrit depuis la règle métier l'a révélé. Types et tests voient des erreurs différentes.
+
+La correction de la journée traite la cause :
 
 ```python
 def calculator(self) -> Decimal:
     total = Decimal("0")
     for book in self._borrowed_books:
-        total = total + prix_du_livre(book.isbn())
-    total = 0.0          # Python accepte
+        taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, ROUND_HALF_UP)
+        total = total + prix_du_livre(book.isbn()) + taxe
     return total
 ```
 
-À l'exécution, le programme démarre. L'erreur apparaît plus tard, ou pas du tout : un `float` circule là où l'on attend un `Decimal`, et l'arrondi au centime perd sa garantie.
+`total` reste un `Decimal` de bout en bout, la signature le dit, et le `ignore` a disparu.
 
-`pyright` infère le type de `total` à chaque affectation et le compare à la signature :
+Pour voir ce que `pyright` rattrape d'autre, le même piège se reproduit en initialisant `total = 0.0` avant d'ajouter des `Decimal` :
+`Operator "+" not supported for types "float" and "Decimal"`, et en mode strict un type de retour `float | Unknown`.
+À l'exécution, Python lèverait un `TypeError` au premier appel avec un livre.
 
-```text
-error: Type "float" is not assignable to return type "Decimal" (reportReturnType)
-```
+Enseignements :
 
-Variante : initialiser `total = 0.0` au départ. Pyright signale alors `Operator "+" not supported for types "float" and "Decimal"`
-et, en mode strict, un type `float | Unknown` pour le retour.
-Python lèverait un `TypeError` à l'exécution, au premier appel avec un livre.
-Pyright le signale à l'écriture.
-
-Trois enseignements :
-
-1. **L'inférence fait le travail.** Aucune annotation n'a été écrite sur `total` ; le type vient de la première affectation.
-2. **Le type de retour déclaré est le contrat.** Sans `-> Decimal`, pyright n'aurait aucune référence pour juger la réaffectation.
-   C'est pourquoi la règle `ANN` de ruff impose les annotations de signature.
-3. **Le mode strict ferme les trous.** Les types `Unknown` sont signalés au lieu d'être acceptés en silence.
+1. **Une variable change de type sans prévenir.** Le typage dynamique l'autorise ; l'inférence de `pyright` suit chaque affectation.
+2. **Le type de retour déclaré est le contrat.** C'est pourquoi la règle `ANN` de ruff impose les annotations de signature.
+3. **Réduire au silence est un choix de conception.** Un `# pyright: ignore` demande une justification écrite, sinon il masque un défaut.
+4. **Le mode strict ferme les trous.** Les types `Unknown` sont signalés au lieu d'être acceptés.
 
 Ces vérifications ne remplacent pas les tests de la section suivante.
 Le test sur 22,48 € prouve que la taxe est bien calculée. Le type prouve que le calcul se fait en `Decimal` de bout en bout.
@@ -350,7 +360,7 @@ Les tests partagent la même connexion, d'où un ISBN dédié (`777`) pour évit
 5. Un test vert dès le premier lancement doit être vérifié : peut-il échouer ?
 6. Les standards (ruff, pyright strict) sont des pratiques XP exécutables.
 7. Un système de types vérifie la forme de tous les chemins, les tests vérifient la règle métier sur des exemples. Python dynamique gagne un filet statique avec les annotations et pyright.
-8. L'inférence déduit le type de `total` ; la signature `-> Decimal` fournit le contrat. Sans annotation de signature, la réaffectation par un `float` passe inaperçue.
+8. Dans `master`, `total` partait en `int` et devenait `float` via `1 / total`. pyright l'a signalé, un `ignore` a coupé le signal, et le test a révélé la division par zéro. Un `ignore` masque un défaut.
 9. Une PR par intention, empilées si elles dépendent les unes des autres.
 
 ## 8 - Exercices
@@ -360,6 +370,6 @@ Les tests partagent la même connexion, d'où un ISBN dédié (`777`) pour évit
 2. **Casser le test.** Modifiez la règle d'arrondi (`ROUND_DOWN` au lieu de `ROUND_HALF_UP`). Quels tests échouent ? Lesquels restent verts, et pourquoi ?
 3. **Règle métier.** Ajoutez une règle de remise fidélité (par exemple 10 % à partir de cinq livres). Écrivez les tests d'abord, avec les attendus calculés à la main.
 4. **Persistance.** Remplacez `":memory:"` par un fichier. Quels tests deviennent fragiles ? Comment les isoler ?
-5. **Types.** Dans `calculator()`, remplacez `total = Decimal("0")` par `total = 0.0`, lancez `pyright`, puis `pytest`. Qui détecte l'erreur, et à quel moment ? Retirez ensuite `-> Decimal` : que devient le diagnostic ?
+5. **Types.** Sur `master`, retirez le `# pyright: ignore[reportReturnType]` de `calculator()` et lancez `pyright`. Quel diagnostic apparaît, et pourquoi ? Corrigez ensuite en changeant la signature, puis lancez `pytest` : quelle erreur reste visible seulement à l'exécution ?
 6. **Classer.** Placez Python, Java, TypeScript, Go et Haskell sur les axes statique/dynamique, fort/faible, nominal/structurel.
 7. **Manifeste.** Choisissez un principe parmi les douze. Trouvez dans les trois PR une trace concrète de ce principe.
