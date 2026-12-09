@@ -43,7 +43,7 @@ Les extraits de code des blocs 5 à 9 forment un seul refactoring. Ils ont été
 | `feat/prix-sqlite` | #17 | catalogue dans une base SQLite |
 | `feat/mutation-testing-tests-ia` | #18 | tests générés par une IA et test de mutation dans la CI |
 
-Le code de départ du cours est celui de `feat/prix-sqlite`. Le bloc 1 utilise la PR #18.
+Le code de départ du cours est celui de `feat/prix-sqlite`. Les démonstrations de l'annexe utilisent la PR #18.
 
 ### Le code de départ
 
@@ -115,48 +115,9 @@ pytest_add_cli_args_test_selection = ["tests/"]
 
 mutmut fonctionne sous macOS et Linux. Sous Windows, passez par WSL.
 
-### Démonstration 1 : des tests écrits par une IA (PR #18)
+### Démonstrations
 
-La PR [#18](https://github.com/M1-ICE-2026-2027/bookai-python/pull/18) ajoute 9 tests générés par un modèle économique.
-Ils passent au vert. La CI a ajouté un job `mutation` qui commente la PR.
-
-Résultat : 28 mutants, 24 tués, 4 survivants, soit 86 %.
-
-Les 4 survivants sont tous dans `LibraryMember.calculator` de `master` :
-
-```diff
--        total = total + 2 + (1 / total)
-+        total = total + 2 - (1 / total)
-```
-
-Le seul test de `calculator` attend une `ZeroDivisionError`. `total` vaut 0 au premier tour, donc `1 / total`
-plante avant que la formule compte. Changer `+` en `-`, `2` en `3` ou `1` en `2` ne change pas ce comportement.
-**Le test fige un bogue.** Il passe tant que le code est faux et échouerait le jour où le code serait corrigé.
-
-Questions à poser à la classe :
-
-1. Quel test écririez-vous pour tuer ces 4 mutants ?
-2. Ce test échoue sur le code actuel. Qu'en concluez-vous ?
-3. Qui décide du résultat attendu ?
-
-La réponse à la question 3 est l'humain. Le résultat attendu vient de la règle métier. Le code ne peut pas le fournir : il est l'objet du test.
-
-### Démonstration 2 : mutmut refuse de tourner sur `feat/prix-sqlite`
-
-Sur le code de départ, `pytest` passe (13 tests). `mutmut run` échoue :
-
-```text
-Failed to run clean test
-sqlite3.IntegrityError: UNIQUE constraint failed: livre.isbn
-```
-
-mutmut exécute la suite plusieurs fois dans le même processus. Le test `test_prix_du_livre_returns_price_added_in_database`
-insère l'ISBN `777`. Au deuxième passage, la connexion globale contient déjà `777`.
-
-Le cours précédent avait contourné le problème : « les tests partagent la même connexion, d'où un ISBN dédié (`777`) ».
-Le test de mutation montre que ce contournement masquait un défaut de conception : **un état global rend les tests non répétables**.
-
-Les blocs 4 à 8 corrigent ce défaut. Au bloc 9, on relance mutmut.
+Les démonstrations du bloc (tests générés par une IA, échec de mutmut sur `feat/prix-sqlite`) sont en [annexe](#annexe---démonstrations-du-bloc-1).
 
 ### Mutants équivalents
 
@@ -320,7 +281,7 @@ Importer le module suffit à déclencher un effet de bord.
 | Cachée | la connexion `_CONNEXION` partagée | rien dans la signature ne l'annonce |
 | Au chargement | création de la base à l'import | l'ordre des imports compte |
 
-La dépendance cachée a causé l'échec de mutmut au bloc 1.
+La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annexe).
 
 ### Exercice
 
@@ -430,7 +391,7 @@ flowchart LR
 ### Exercices
 
 1. Appliquez l'injection : supprimez `_CONNEXION` globale, passez la connexion à `CatalogueSqlite`.
-2. Relancez les tests du bloc 1. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
+2. Relancez `mutmut run`. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 
 ## 6 - Abstractions (20 min)
@@ -925,3 +886,48 @@ Sur un fork de bookai-python, à partir de `feat/prix-sqlite` :
 5. Ouvrez une PR. La CI (lint, tests, mutation) doit être verte. Le commentaire de mutation doit apparaître.
 
 Barème indicatif : conception (6), tests (6), mutation (4), lisibilité de la PR (4).
+
+## Annexe - Démonstrations du bloc 1
+
+### Démonstration 1 : des tests écrits par une IA (PR #18)
+
+La PR [#18](https://github.com/M1-ICE-2026-2027/bookai-python/pull/18) ajoute 9 tests générés par un modèle économique.
+Ils passent au vert. La CI a ajouté un job `mutation` qui commente la PR.
+
+Résultat : 28 mutants, 24 tués, 4 survivants, soit 86 %.
+
+Les 4 survivants sont tous dans `LibraryMember.calculator` de `master` :
+
+```diff
+-        total = total + 2 + (1 / total)
++        total = total + 2 - (1 / total)
+```
+
+Le seul test de `calculator` attend une `ZeroDivisionError`. `total` vaut 0 au premier tour, donc `1 / total`
+plante avant que la formule compte. Changer `+` en `-`, `2` en `3` ou `1` en `2` ne change pas ce comportement.
+**Le test fige un bogue.** Il passe tant que le code est faux et échouerait le jour où le code serait corrigé.
+
+Questions à poser à la classe :
+
+1. Quel test écririez-vous pour tuer ces 4 mutants ?
+2. Ce test échoue sur le code actuel. Qu'en concluez-vous ?
+3. Qui décide du résultat attendu ?
+
+La réponse à la question 3 est l'humain. Le résultat attendu vient de la règle métier. Le code ne peut pas le fournir : il est l'objet du test.
+
+### Démonstration 2 : mutmut refuse de tourner sur `feat/prix-sqlite`
+
+Sur le code de départ, `pytest` passe (13 tests). `mutmut run` échoue :
+
+```text
+Failed to run clean test
+sqlite3.IntegrityError: UNIQUE constraint failed: livre.isbn
+```
+
+mutmut exécute la suite plusieurs fois dans le même processus. Le test `test_prix_du_livre_returns_price_added_in_database`
+insère l'ISBN `777`. Au deuxième passage, la connexion globale contient déjà `777`.
+
+Le cours précédent avait contourné le problème : « les tests partagent la même connexion, d'où un ISBN dédié (`777`) ».
+Le test de mutation montre que ce contournement masquait un défaut de conception : **un état global rend les tests non répétables**.
+
+Les blocs 4 à 8 corrigent ce défaut. Au bloc 9, on relance mutmut.
