@@ -9,11 +9,12 @@ Chaque boucle a donné une branche et une pull request.
 
 1. L'agilité vue depuis le code
 2. Extreme Programming, relu à l'heure de l'agentic coding
-3. TDD et TAD
-4. Les boucles bookai-python
-5. Livrer : worktrees, PR empilées, CI
-6. À retenir
-7. Exercices
+3. Les systèmes de types, de la théorie à pyright
+4. TDD et TAD
+5. Les boucles bookai-python
+6. Livrer : worktrees, PR empilées, CI
+7. À retenir
+8. Exercices
 
 ## 1 - L'agilité vue depuis le code
 
@@ -98,7 +99,121 @@ Communication, simplicité, retour d'information (feedback), courage, respect.
 Un agent écrit du code vite. La vitesse déplace le goulot vers la vérification.
 Les pratiques XP fournissent cette vérification : tests, CI, standards exécutables, petites étapes.
 
-## 3 - TDD et TAD
+## 3 - Les systèmes de types, de la théorie à pyright
+
+Le code de la journée est en Python, un langage à typage dynamique.
+Nous y avons pourtant ajouté `pyright` en mode strict, et il a servi de filet.
+Pour comprendre ce qu'il apporte, il faut regarder ce qu'est un système de types.
+
+### Ce qu'un système de types apporte
+
+Un type est une classe de valeurs et d'opérations permises sur elles.
+Un système de types est un vérificateur qui rejette les programmes où une opération reçoit une valeur d'une autre classe que celle attendue.
+Il apporte :
+
+- **Une détection d'erreurs précoce.** L'erreur apparaît à l'édition ou en CI, pas chez l'utilisateur.
+- **Une documentation vérifiée.** Une signature `-> Decimal` ne peut pas devenir fausse sans qu'un outil le signale.
+- **Un support de refactoring.** Changer un type fait apparaître tous les appelants à adapter.
+- **Un espace de conception.** Les types expriment des invariants (un montant n'est pas un entier, un ISBN n'est pas un prix).
+
+Robin Milner résume l'idée par une formule : « well-typed programs don't go wrong ».
+Un programme bien typé évite toute une famille d'erreurs, celles où une opération s'applique à une valeur qui ne la supporte pas.
+Il peut rester faux sur le plan métier, d'où les tests.
+
+### Les axes de classification
+
+Les langages se situent sur plusieurs axes indépendants.
+
+| Axe | Question | Exemples |
+|-----|----------|----------|
+| Statique ou dynamique | Les types sont-ils vérifiés avant l'exécution ou pendant ? | Statique : Java, C#, Rust, Haskell, Go. Dynamique : Python, JavaScript, Ruby |
+| Fort ou faible | Le langage convertit-il les types sans demander ? | Faible : C, JavaScript (`"1" + 1`). Fort : Python (`"1" + 1` lève `TypeError`), Haskell |
+| Nominal ou structurel | Deux types sont-ils compatibles par leur nom ou par leur forme ? | Nominal : Java, C#. Structurel : Go (interfaces), TypeScript, `Protocol` de Python |
+| Explicite ou inféré | Faut-il écrire les types ? | Explicite : Java ancien, C. Inféré : Haskell, Rust, TypeScript, Kotlin |
+| Graduel | Peut-on mélanger code typé et non typé ? | TypeScript, Python avec annotations, Typed Racket |
+
+Python est dynamique et fort : il ne vérifie rien avant l'exécution, mais il refuse de convertir `Decimal` et `float` à votre place.
+Les annotations et `pyright` en font un langage graduel : on ajoute un vérificateur statique par-dessus le langage, sans le changer.
+Le vérificateur tourne en CI ; l'interpréteur ignore les annotations.
+
+### Éléments de théorie des types
+
+- **Lambda-calcul typé.** Alonzo Church (1940) ajoute des types au lambda-calcul pour écarter les termes absurdes.
+  C'est l'origine des systèmes de types modernes.
+- **Inférence de type.** L'algorithme de Hindley-Milner (années 1970-80, utilisé par ML puis Haskell) déduit les types sans annotation.
+  Les langages récents en reprennent une version : `let x = 3` en Rust ou Kotlin, `auto` en C++.
+- **Polymorphisme paramétrique.** Une fonction vaut pour tout type `T` : `list[T]`, `Optional[T]`. Ce sont les génériques de Java, C# et Python.
+- **Types algébriques.** Les types somme (`A | B`) et produit (tuples, enregistrements) permettent de modéliser un domaine avec précision.
+  `Decimal | None` oblige l'appelant à traiter l'absence.
+- **Sous-typage et variance.** Si `B` est un sous-type de `A`, un `list[B]` n'est pas pour autant un `list[A]` si la liste est modifiable.
+  Le principe de substitution de Liskov (le « L » de SOLID) en est la version objet.
+- **Correspondance de Curry-Howard.** Un type est une proposition, un programme qui l'habite en est la preuve.
+  Les assistants de preuve (Coq, Lean) s'appuient sur elle.
+  C'est la version extrême de l'idée : le type garantit un énoncé.
+
+Les systèmes de types vont de légers (Python graduel) à très expressifs (types dépendants d'Idris ou de Lean).
+Plus le système est expressif, plus le compilateur démontre de propriétés, et plus il faut d'effort pour l'écrire.
+
+### Dynamique, statique et tests
+
+Un test vérifie un comportement sur des exemples choisis.
+Un type vérifie une propriété sur tous les chemins du programme, y compris ceux qu'aucun test n'exerce.
+Les deux se complètent : le type élimine les erreurs de forme, le test valide la règle métier.
+Dans la boucle TDD, `pyright` ajoute un cran de rouge avant même que `pytest` ne tourne.
+
+### Le cas `total` dans `calculator()`
+
+Dans `calculator()`, la variable `total` est d'abord un `Decimal` :
+
+```python
+total = Decimal("0")
+for book in self._borrowed_books:
+    taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, ROUND_HALF_UP)
+    total = total + prix_du_livre(book.isbn()) + taxe
+return total
+```
+
+Python n'interdit rien ici. Rien n'empêche de réaffecter `total` avec une autre valeur :
+
+```python
+def calculator(self) -> Decimal:
+    total = Decimal("0")
+    for book in self._borrowed_books:
+        total = total + prix_du_livre(book.isbn())
+    total = 0.0          # Python accepte
+    return total
+```
+
+À l'exécution, le programme démarre. L'erreur apparaît plus tard, ou pas du tout : un `float` circule là où l'on attend un `Decimal`, et l'arrondi au centime perd sa garantie.
+
+`pyright` infère le type de `total` à chaque affectation et le compare à la signature :
+
+```text
+error: Type "float" is not assignable to return type "Decimal" (reportReturnType)
+```
+
+Variante : initialiser `total = 0.0` au départ. Pyright signale alors `Operator "+" not supported for types "float" and "Decimal"`
+et, en mode strict, un type `float | Unknown` pour le retour.
+Python lèverait un `TypeError` à l'exécution, au premier appel avec un livre.
+Pyright le signale à l'écriture.
+
+Trois enseignements :
+
+1. **L'inférence fait le travail.** Aucune annotation n'a été écrite sur `total` ; le type vient de la première affectation.
+2. **Le type de retour déclaré est le contrat.** Sans `-> Decimal`, pyright n'aurait aucune référence pour juger la réaffectation.
+   C'est pourquoi la règle `ANN` de ruff impose les annotations de signature.
+3. **Le mode strict ferme les trous.** Les types `Unknown` sont signalés au lieu d'être acceptés en silence.
+
+Ces vérifications ne remplacent pas les tests de la section suivante.
+Le test sur 22,48 € prouve que la taxe est bien calculée. Le type prouve que le calcul se fait en `Decimal` de bout en bout.
+
+### Et avec un agent
+
+Un agent produit du code plausible, et les erreurs de type font partie des fautes plausibles (un `float` à la place d'un `Decimal`, un `None` oublié).
+Un vérificateur de types, comme un test, donne un verdict qui ne dépend pas de l'agent.
+Le mode strict de `pyright` en CI joue ce rôle : l'agent peut proposer, la CI tranche.
+
+## 4 - TDD et TAD
 
 ### Définitions
 
@@ -138,7 +253,7 @@ La première réponse de l'assistant disait oui, puis proposait de lire le code 
 C'est du TAD présenté sous une étiquette TDD. L'humain a relevé que le TDD interdit de coder avant les tests.
 La suite a corrigé le tir : le test a été écrit d'abord, à partir de la règle (2 EUR par livre).
 
-## 4 - Les boucles bookai-python
+## 5 - Les boucles bookai-python
 
 ### Point de départ
 
@@ -216,7 +331,7 @@ Les tests partagent la même connexion, d'où un ISBN dédié (`777`) pour évit
 | 2 | `feat/prix-du-livre` | #16 | `feat/calculator-decimal` | Prix lu dans un catalogue |
 | 3 | `feat/prix-sqlite` | #17 | `feat/prix-du-livre` | Catalogue en SQLite |
 
-## 5 - Livrer : worktrees, PR empilées, CI
+## 6 - Livrer : worktrees, PR empilées, CI
 
 - **Un worktree par branche.** `git worktree add` crée un second dossier de travail sur une autre branche.
   Les branches avancent en parallèle sans changer de dossier.
@@ -226,7 +341,7 @@ Les tests partagent la même connexion, d'où un ISBN dédié (`777`) pour évit
   Les contrôles locaux préparent la PR, la CI fait foi.
 - **La fusion appartient à l'humain.** L'agent ouvre la PR et rapporte l'état des checks. Il ne fusionne pas.
 
-## 6 - À retenir
+## 7 - À retenir
 
 1. Les principes 2, 3, 7, 9 et 10 du manifeste demandent une discipline technique : tests, intégration continue, conception simple.
 2. XP fournit les pratiques. L'agentic coding leur donne un nouveau rôle : vérifier ce que l'agent produit.
@@ -234,13 +349,17 @@ Les tests partagent la même connexion, d'où un ISBN dédié (`777`) pour évit
 4. Un test rouge est une question posée à l'humain : la règle est-elle celle du code ou celle du test ? (taxe, arrondi, prix)
 5. Un test vert dès le premier lancement doit être vérifié : peut-il échouer ?
 6. Les standards (ruff, pyright strict) sont des pratiques XP exécutables.
-7. Une PR par intention, empilées si elles dépendent les unes des autres.
+7. Un système de types vérifie la forme de tous les chemins, les tests vérifient la règle métier sur des exemples. Python dynamique gagne un filet statique avec les annotations et pyright.
+8. L'inférence déduit le type de `total` ; la signature `-> Decimal` fournit le contrat. Sans annotation de signature, la réaffectation par un `float` passe inaperçue.
+9. Une PR par intention, empilées si elles dépendent les unes des autres.
 
-## 7 - Exercices
+## 8 - Exercices
 
 1. **TAD contre TDD.** Sur la boucle 2, écrivez d'abord le code de `prix_du_livre`, puis les tests en lisant le code.
    Comparez avec les tests de la boucle. Quel test a changé ? Quelle erreur le TAD a-t-il laissée passer ?
 2. **Casser le test.** Modifiez la règle d'arrondi (`ROUND_DOWN` au lieu de `ROUND_HALF_UP`). Quels tests échouent ? Lesquels restent verts, et pourquoi ?
 3. **Règle métier.** Ajoutez une règle de remise fidélité (par exemple 10 % à partir de cinq livres). Écrivez les tests d'abord, avec les attendus calculés à la main.
 4. **Persistance.** Remplacez `":memory:"` par un fichier. Quels tests deviennent fragiles ? Comment les isoler ?
-5. **Manifeste.** Choisissez un principe parmi les douze. Trouvez dans les trois PR une trace concrète de ce principe.
+5. **Types.** Dans `calculator()`, remplacez `total = Decimal("0")` par `total = 0.0`, lancez `pyright`, puis `pytest`. Qui détecte l'erreur, et à quel moment ? Retirez ensuite `-> Decimal` : que devient le diagnostic ?
+6. **Classer.** Placez Python, Java, TypeScript, Go et Haskell sur les axes statique/dynamique, fort/faible, nominal/structurel.
+7. **Manifeste.** Choisissez un principe parmi les douze. Trouvez dans les trois PR une trace concrète de ce principe.
