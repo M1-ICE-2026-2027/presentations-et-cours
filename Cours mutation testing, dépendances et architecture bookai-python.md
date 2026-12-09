@@ -1,0 +1,927 @@
+# Du test de mutation à l'architecture hexagonale : cours à partir de bookai-python
+
+Ce cours dure 6 heures. Il prolonge le cours
+[Agilité, XP, TDD et TAD](Cours%20agilité%20XP%20TDD%20TAD%20boucles%20bookai-python.md),
+qui s'est arrêté sur la boucle 3 : `calculator()` lit ses prix dans une base SQLite.
+Le dépôt est [bookai-python](https://github.com/M1-ICE-2026-2027/bookai-python).
+
+Le fil du cours : mesurer la qualité des tests, découvrir qu'un test ne se répète pas à cause d'un état global,
+puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
+
+## Plan et durées
+
+| # | Bloc | Durée |
+|---|------|-------|
+| 0 | Ouverture et point de départ | 10 min |
+| 1 | Test de mutation | 45 min |
+| 2 | Typage | 25 min |
+| 3 | Cohésion | 30 min |
+| | Pause | 10 min |
+| 4 | Dépendances | 25 min |
+| 5 | Injection de dépendances, Factory, Singleton | 45 min |
+| 6 | Abstractions | 20 min |
+| 7 | Découplage | 20 min |
+| | Pause | 10 min |
+| 8 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 40 min |
+| 9 | Tests unitaires, sociaux et d'intégration | 35 min |
+| 10 | Architecture hexagonale et VSA | 45 min |
+| | **Total** | **6 h** |
+
+Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
+Les extraits de code des blocs 5 à 9 forment un seul refactoring. Ils ont été exécutés ensemble :
+`ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
+
+## 0 - Ouverture et point de départ (10 min)
+
+### Où en est le dépôt
+
+| Branche | PR | Contenu |
+|---------|----|---------|
+| `master` | | port Java vers Python, `calculator()` en `int` puis `float` |
+| `feat/calculator-decimal` | #15 | montants en `Decimal`, taxe arrondie, remise par tranche |
+| `feat/prix-du-livre` | #16 | `prix_du_livre(isbn)` branché sur `calculator()` |
+| `feat/prix-sqlite` | #17 | catalogue dans une base SQLite |
+| `feat/mutation-testing-tests-ia` | #18 | tests générés par une IA et test de mutation dans la CI |
+
+Le code de départ du cours est celui de `feat/prix-sqlite`. Le bloc 1 utilise la PR #18.
+
+### Le code de départ
+
+```python
+# catalogue.py
+_CONNEXION = sqlite3.connect(":memory:")
+_CONNEXION.execute("CREATE TABLE livre (isbn TEXT PRIMARY KEY, prix TEXT NOT NULL)")
+...
+def prix_du_livre(isbn: str) -> Decimal:
+    ligne = _CONNEXION.execute("SELECT prix FROM livre WHERE isbn = ?", (isbn,)).fetchone()
+    ...
+```
+
+```python
+# library_member.py
+from bookai.catalogue import prix_du_livre
+
+class LibraryMember:
+    ...
+    def calculator(self) -> Decimal:
+        ...
+            total = total + prix_du_livre(book.isbn()) + taxe
+```
+
+Gardez cet extrait en tête. Il contient trois défauts que le cours va faire apparaître un par un :
+une connexion globale, un calcul de prix rangé dans une classe de membre, une dépendance directe sur une fonction concrète.
+
+## 1 - Test de mutation (45 min)
+
+### Objectifs
+
+- expliquer ce qu'un test de mutation mesure ;
+- lire un rapport de mutants ;
+- reconnaître un test qui fige un bogue ;
+- repérer un mutant équivalent.
+
+### Le principe
+
+La couverture de lignes indique quelles lignes s'exécutent pendant les tests.
+Elle ne dit rien sur les assertions. Un test sans `assert` couvre du code sans rien vérifier.
+
+Le test de mutation fabrique des copies du code avec une petite modification chacune : `+` devient `-`, `2` devient `3`,
+une constante devient `None`. Chaque copie est un **mutant**. L'outil lance les tests sur chaque mutant.
+
+| Résultat | Signification |
+|----------|---------------|
+| Mutant **tué** | un test échoue : la modification est détectée |
+| Mutant **survivant** | tous les tests passent : la modification passe inaperçue |
+| **Sans test** | aucun test n'exécute la ligne modifiée |
+
+Le score de mutation est la part de mutants tués. Les survivants sont la liste de travail.
+
+### L'outil : mutmut
+
+```bash
+uv add --dev mutmut
+uv run mutmut run          # génère les mutants et lance les tests
+uv run mutmut results      # liste les survivants
+uv run mutmut show <nom>   # affiche le diff d'un mutant
+```
+
+Configuration dans `pyproject.toml` :
+
+```toml
+[tool.mutmut]
+source_paths = ["src/bookai/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+```
+
+mutmut fonctionne sous macOS et Linux. Sous Windows, passez par WSL.
+
+### Démonstration 1 : des tests écrits par une IA (PR #18)
+
+La PR [#18](https://github.com/M1-ICE-2026-2027/bookai-python/pull/18) ajoute 9 tests générés par un modèle économique.
+Ils passent au vert. La CI a ajouté un job `mutation` qui commente la PR.
+
+Résultat : 28 mutants, 24 tués, 4 survivants, soit 86 %.
+
+Les 4 survivants sont tous dans `LibraryMember.calculator` de `master` :
+
+```diff
+-        total = total + 2 + (1 / total)
++        total = total + 2 - (1 / total)
+```
+
+Le seul test de `calculator` attend une `ZeroDivisionError`. `total` vaut 0 au premier tour, donc `1 / total`
+plante avant que la formule compte. Changer `+` en `-`, `2` en `3` ou `1` en `2` ne change pas ce comportement.
+**Le test fige un bogue.** Il passe tant que le code est faux et échouerait le jour où le code serait corrigé.
+
+Questions à poser à la classe :
+
+1. Quel test écririez-vous pour tuer ces 4 mutants ?
+2. Ce test échoue sur le code actuel. Qu'en concluez-vous ?
+3. Qui décide du résultat attendu ?
+
+La réponse à la question 3 est l'humain. Le résultat attendu vient de la règle métier. Le code ne peut pas le fournir : il est l'objet du test.
+
+### Démonstration 2 : mutmut refuse de tourner sur `feat/prix-sqlite`
+
+Sur le code de départ, `pytest` passe (13 tests). `mutmut run` échoue :
+
+```text
+Failed to run clean test
+sqlite3.IntegrityError: UNIQUE constraint failed: livre.isbn
+```
+
+mutmut exécute la suite plusieurs fois dans le même processus. Le test `test_prix_du_livre_returns_price_added_in_database`
+insère l'ISBN `777`. Au deuxième passage, la connexion globale contient déjà `777`.
+
+Le cours précédent avait contourné le problème : « les tests partagent la même connexion, d'où un ISBN dédié (`777`) ».
+Le test de mutation montre que ce contournement masquait un défaut de conception : **un état global rend les tests non répétables**.
+
+Les blocs 4 à 8 corrigent ce défaut. Au bloc 9, on relance mutmut.
+
+### Mutants équivalents
+
+Certains survivants ne signalent aucun défaut de test. Exemple : `"INSERT INTO ..."` devient `"insert into ..."`.
+Le SQL reste identique. On appelle cela un **mutant équivalent**. Aucun test ne peut le tuer.
+Il faut les reconnaître et les ignorer, sans viser 100 %.
+
+### Exercices
+
+1. Lancez `mutmut run` sur `feat/mutation-testing-tests-ia`. Écrivez le test qui tue un des 4 survivants de `calculator`.
+2. Sur `feat/prix-sqlite`, reproduisez l'échec de mutmut. Corrigez-le sans changer le code de production
+   (indice : supprimez l'ISBN après le test). Quel inconvénient garde cette solution ?
+3. Changez `ROUND_HALF_UP` en `ROUND_DOWN` dans `calculator()`. Quels tests échouent ? Que dit cela de la suite ?
+
+## 2 - Typage (25 min)
+
+Le cours précédent a présenté les systèmes de types et le cas `total` dans `calculator()`. Ce bloc utilise le typage
+comme outil de conception.
+
+### Objectifs
+
+- nommer ce qu'un type exprime ;
+- utiliser `NewType` pour distinguer des valeurs de même représentation ;
+- utiliser `Protocol` pour décrire un besoin.
+
+### Les annotations comme contrat
+
+`pyright` en mode strict vérifie les signatures. Une signature est une promesse :
+
+```python
+def prix_du_livre(isbn: str) -> Decimal: ...
+```
+
+Cette ligne dit : donnez-moi une chaîne, je rends un `Decimal`. Elle ne dit pas ce qui se passe pour un ISBN inconnu
+(l'exception `LivreInconnuError`). Python n'a pas d'exceptions vérifiées. Le cours revient sur ce point au bloc 6.
+
+### Éviter la confusion de valeurs
+
+`member_id`, `name`, `email` et `isbn` sont tous des `str`. Rien n'empêche d'appeler `prix_du_livre(member.email())`.
+`NewType` crée un type distinct, sans coût à l'exécution :
+
+```python
+from typing import NewType
+
+Isbn = NewType("Isbn", str)
+
+def prix_du_livre(isbn: Isbn) -> Decimal: ...
+
+prix_du_livre(Isbn("111"))   # accepté
+prix_du_livre("111")         # refusé par pyright
+```
+
+Compromis : plus de précision, plus de cérémonie. Un type par concept qui compte, pas un par champ.
+
+### Structurel et nominal
+
+Python typé a deux manières de dire « cet objet convient » :
+
+| Style | Mécanisme | Exemple |
+|-------|-----------|---------|
+| Nominal | l'objet hérite d'une classe | `class CatalogueSqlite(Catalogue)` |
+| Structurel | l'objet a les bonnes méthodes | `Protocol` |
+
+Un `Protocol` décrit un comportement attendu. Toute classe qui a les méthodes convient, sans hériter de rien.
+C'est l'outil des blocs 6 et 7.
+
+### Exercice
+
+Introduisez `Isbn` dans `Book.isbn()` et dans `prix_du_livre`. Lancez `pyright`. Combien d'appels cassent-ils ?
+Corrigez-les. Les tests existants passent-ils sans modification ?
+
+## 3 - Cohésion (30 min)
+
+### Objectifs
+
+- définir la cohésion d'une classe ;
+- la mesurer à la main ;
+- extraire une responsabilité.
+
+### Définition
+
+Une classe est cohésive quand ses méthodes travaillent sur les mêmes données et servent la même raison de changer.
+Le principe de responsabilité unique (SRP) formule la même idée : une classe a une seule raison de changer.
+
+### Un test simple : qui utilise quelle donnée ?
+
+Prenez `LibraryMember` sur `feat/prix-sqlite`. Construisez le tableau méthode / attribut :
+
+| Méthode | `_member_id` | `_name` | `_email` | `_borrowed_books` |
+|---------|:------------:|:-------:|:--------:|:-----------------:|
+| `member_id()` | x | | | |
+| `name()` | | x | | |
+| `email()` | | | x | |
+| `borrowed_books()` | | | | x |
+| `borrow_book()` | | | | x |
+| `return_book()` | | | | x |
+| `calculator()` | | | | x |
+| `prix_avec_remise()` | | | | x |
+
+`calculator()` et `prix_avec_remise()` n'utilisent que la liste d'emprunts. Elles n'utilisent ni l'identité ni les coordonnées du membre.
+De plus, `calculator()` dépend du catalogue, du `Decimal`, de l'arrondi et de la taxe. Ce sont des règles de tarification.
+Une évolution de la tarification oblige à modifier la classe qui décrit un membre. Deux raisons de changer vivent dans une classe.
+
+Une incohérence apparaît aussi : `calculator()` lit les prix du catalogue, `prix_avec_remise()` utilise la constante `PRIX_PAR_LIVRE`.
+Deux règles de prix cohabitent sans lien entre elles.
+
+### Extraire la tarification
+
+Une classe `CalculateurDePrix` reçoit une liste de livres et rend un montant :
+
+```python
+class CalculateurDePrix:
+    def __init__(self, catalogue: Catalogue) -> None:
+        self._catalogue = catalogue
+
+    def total(self, livres: Sequence[Book]) -> Decimal:
+        total = Decimal("0")
+        for livre in livres:
+            # au prix se rajoute une taxe égale à l'inverse du total, arrondie au centime
+            taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, ROUND_HALF_UP)
+            total = total + self._catalogue.prix_du_livre(livre.isbn()) + taxe
+        return total
+```
+
+`LibraryMember` perd `calculator()` et `prix_avec_remise()`. Il garde l'identité et les emprunts.
+Le paramètre `catalogue` du constructeur prépare le bloc 5.
+
+### Exercice
+
+Faites le même tableau pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
+
+## 4 - Dépendances (25 min)
+
+### Objectifs
+
+- distinguer couplage entrant et sortant ;
+- repérer une dépendance cachée ;
+- lire un graphe d'imports.
+
+### Qu'est-ce qu'une dépendance
+
+Un module A dépend de B quand A ne compile ou ne se comporte plus correctement si B change.
+Le couplage mesure la force de cette dépendance. Un couplage fort rend la modification coûteuse et le test difficile.
+
+### Le graphe de départ
+
+```mermaid
+flowchart LR
+    LM[library_member.py] -->|import| CAT[catalogue.py]
+    CAT -->|crée à l'import| DB[(SQLite en mémoire)]
+```
+
+`library_member.py` importe une fonction concrète de `catalogue.py`. `catalogue.py` crée la base **au moment de l'import**.
+Importer le module suffit à déclencher un effet de bord.
+
+### Trois sortes de dépendances
+
+| Sorte | Exemple dans bookai | Problème |
+|-------|---------------------|----------|
+| Visible | `from bookai.catalogue import prix_du_livre` | on la voit en haut du fichier |
+| Cachée | la connexion `_CONNEXION` partagée | rien dans la signature ne l'annonce |
+| Au chargement | création de la base à l'import | l'ordre des imports compte |
+
+La dépendance cachée a causé l'échec de mutmut au bloc 1.
+
+### Exercice
+
+Dessinez le graphe d'imports du paquet `bookai` avec `python -c "import bookai"` ou à la main.
+Quel module est le plus dépendu (couplage entrant) ? Lequel dépend du plus grand nombre de modules (couplage sortant) ?
+
+## 5 - Injection de dépendances, Factory, Singleton (45 min)
+
+### Objectifs
+
+- injecter une dépendance par le constructeur ;
+- placer la construction à un seul endroit ;
+- expliquer pourquoi le Singleton est un anti-patron ;
+- distinguer le Singleton du cycle de vie géré par un conteneur.
+
+### Injection de dépendances
+
+Une classe reçoit ses collaborateurs au lieu de les créer ou de les chercher.
+
+Avant :
+
+```python
+from bookai.catalogue import prix_du_livre     # la classe choisit son catalogue
+
+total = total + prix_du_livre(book.isbn())
+```
+
+Après :
+
+```python
+class CalculateurDePrix:
+    def __init__(self, catalogue: Catalogue) -> None:   # on lui donne son catalogue
+        self._catalogue = catalogue
+```
+
+Les formes d'injection :
+
+| Forme | Usage |
+|-------|-------|
+| Par constructeur | dépendance obligatoire, forme par défaut |
+| Par paramètre de méthode | dépendance propre à un seul appel |
+| Par attribut (setter) | à éviter : l'objet existe dans un état incomplet |
+
+Python n'a pas besoin d'un conteneur d'injection pour démarrer. Un simple assemblage à la main suffit.
+
+### Le Singleton, vu dans bookai
+
+Le Singleton garantit une seule instance, accessible globalement. En Python, un module est chargé une fois :
+une variable de module est un Singleton sans le dire. `_CONNEXION` en est un.
+
+```python
+_CONNEXION = sqlite3.connect(":memory:")       # Singleton déguisé
+```
+
+### Pourquoi c'est un anti-patron
+
+| Problème | Preuve dans bookai |
+|----------|--------------------|
+| État partagé entre les tests | l'ISBN `777` insère une fois, la deuxième exécution échoue |
+| Dépendance cachée | la signature de `prix_du_livre` ne mentionne pas la connexion |
+| Ordre d'exécution | un test peut dépendre de l'ajout fait par un autre |
+| Parallélisme | une connexion SQLite partagée entre threads pose problème |
+| Substitution impossible | on ne peut pas donner un autre catalogue à `calculator()` |
+
+### Ce qui reste légitime
+
+Une instance unique est parfois utile : une connexion, un pool, une configuration.
+La bonne manière est de **créer l'objet une fois, à la racine de l'application, et de le passer** à ceux qui en ont besoin.
+Le conteneur d'injection de Spring appelle cela le scope `singleton` : l'instance est unique,
+et chaque classe la reçoit en paramètre.
+Le tableau du [cours détaillé](Cours%20détaillé%20ICE%20Patrons%20architectures%20et%20test.md) le reprend (chapitre 3).
+
+### Factory
+
+Une fabrique construit un objet complexe et cache les détails de sa construction.
+Ici, `creer_catalogue` est le seul endroit qui connaît SQLite :
+
+```python
+def creer_catalogue(chemin: str = ":memory:") -> CatalogueSqlite:
+    return CatalogueSqlite(sqlite3.connect(chemin))
+```
+
+### Racine de composition
+
+Un seul endroit assemble les objets de l'application. On l'appelle la **racine de composition**.
+
+```python
+def creer_calculateur(chemin: str = ":memory:") -> CalculateurDePrix:
+    catalogue = creer_catalogue(chemin)
+    for isbn, prix in (("111", "12.50"), ("222", "9.90"), ("333", "15.00")):
+        catalogue.ajouter_livre(isbn, Decimal(prix))
+    return CalculateurDePrix(catalogue)
+```
+
+Règle de lecture : le mot `sqlite3` n'apparaît que dans la fabrique et dans l'adaptateur.
+Le calcul de prix ne le connaît plus.
+
+```mermaid
+flowchart LR
+    COMP[composition.py] -->|crée| CALC[CalculateurDePrix]
+    COMP -->|crée| CATS[CatalogueSqlite]
+    COMP -->|injecte| CALC
+    CALC -->|utilise| CATP{{Catalogue}}
+    CATS -.->|convient à| CATP
+```
+
+### Exercices
+
+1. Appliquez l'injection : supprimez `_CONNEXION` globale, passez la connexion à `CatalogueSqlite`.
+2. Relancez les tests du bloc 1. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
+3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
+
+## 6 - Abstractions (20 min)
+
+### Objectifs
+
+- écrire une abstraction minimale avec `Protocol` ;
+- appliquer l'inversion des dépendances (DIP) ;
+- reconnaître une abstraction prématurée.
+
+### Le besoin, rien de plus
+
+`CalculateurDePrix` a besoin d'une chose : le prix d'un livre. L'abstraction décrit ce besoin et rien d'autre :
+
+```python
+class Catalogue(Protocol):
+    """Ce dont le calcul de prix a besoin : donner le prix d'un livre."""
+
+    def prix_du_livre(self, isbn: str) -> Decimal: ...
+```
+
+Une méthode, pas d'`ajouter_livre`. Le calculateur ne sait pas ajouter un livre,
+il ne doit donc pas dépendre d'une interface qui le permet. C'est le principe de ségrégation des interfaces (ISP).
+
+### Inversion des dépendances
+
+Avant, le module de haut niveau (le calcul de prix) dépend du module de bas niveau (SQLite).
+Après, les deux dépendent d'une abstraction que **le haut niveau possède** :
+
+```mermaid
+flowchart TB
+    subgraph Avant
+        A1[Calcul de prix] --> B1[SQLite]
+    end
+    subgraph Après
+        A2[Calcul de prix] --> I{{Catalogue}}
+        B2[CatalogueSqlite] -.-> I
+    end
+```
+
+L'interface `Catalogue` se trouve avec le calcul de prix, pas avec SQLite.
+C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'adaptateur vers le domaine.
+
+### Un contrat qui ne se voit pas
+
+La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
+Le comportement pour un ISBN inconnu fait partie du contrat. Le test de contrat du bloc 8 le fixe pour toutes les implémentations.
+
+### Quand ne pas abstraire
+
+Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règles pour décider :
+
+1. Il existe déjà deux implémentations, ou un test en a besoin. Ici : SQLite et la version en mémoire des tests.
+2. La dépendance sort du processus (base, réseau, horloge, système de fichiers).
+3. Rien d'autre ne justifie un `Protocol` : pas d'interface « au cas où ».
+
+`Book` n'a pas besoin d'interface. C'est un objet de valeur.
+
+### Exercice
+
+Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
+Faut-il le créer maintenant ? Appliquez les trois règles.
+
+## 7 - Découplage (20 min)
+
+### Objectifs
+
+- identifier ce qui lie deux modules ;
+- réduire le couplage par abstraction, paramètre et événement ;
+- connaître la loi de Déméter.
+
+### Niveaux de couplage, du plus fort au plus faible
+
+| Niveau | Exemple |
+|--------|---------|
+| Contenu | un module modifie l'état interne d'un autre |
+| Global | les deux lisent une variable globale (`_CONNEXION`) |
+| Concret | un module appelle une classe ou fonction précise |
+| Abstrait | un module appelle une interface |
+| Message | un module publie un événement, un autre le reçoit |
+
+Le refactoring du bloc 5 fait passer `calculator()` du niveau **global** au niveau **abstrait**.
+
+### Trois leviers
+
+1. **Dépendre d'une abstraction** (bloc 6) : on change l'implémentation sans toucher au client.
+2. **Passer les données en paramètre** : `total(livres)` reçoit la liste au lieu de lire `self._borrowed_books`.
+   Le calculateur ne connaît plus `LibraryMember`.
+3. **Publier un événement** quand plusieurs réactions sont possibles. Exemple : après un emprunt, facturer et avertir.
+   Chaque réaction s'abonne. L'émetteur ne les connaît pas. Ce levier ajoute une indirection : à réserver aux cas qui le justifient.
+
+### Loi de Déméter
+
+Un objet ne parle qu'à ses voisins immédiats. `membre.borrowed_books()[0].isbn()` traverse deux objets.
+Chaque point supplémentaire lie le code appelant à la structure de plusieurs classes.
+
+### Stabilité
+
+Un module doit dépendre de modules plus stables que lui. `Catalogue` (une méthode) change rarement.
+`sqlite3` et le schéma SQL changent plus souvent. La flèche va du changeant vers le stable.
+
+### Exercice
+
+Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sqlite3` ? Qu'est-ce qui dépend de `catalogue.py` ?
+
+## 8 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (40 min)
+
+### Objectifs
+
+- nommer les cinq doublures de test ;
+- choisir la doublure adaptée ;
+- écrire un test de contrat ;
+- savoir quand lancer une vraie base avec Testcontainers.
+
+### Vocabulaire
+
+Gerard Meszaros distingue les doublures de test (*test doubles*). Martin Fowler en reprend la classification dans
+*Mocks Aren't Stubs*.
+
+| Doublure | Rôle | Vérifie |
+|----------|------|---------|
+| **Dummy** | remplit un paramètre obligatoire, jamais utilisé | rien |
+| **Stub** (bouchon) | renvoie des réponses fixes | l'état du résultat |
+| **Spy** (espion) | enregistre les appels pour les relire après | les appels, après coup |
+| **Mock** | porte lui-même l'attente et la vérifie | les appels, avec attente déclarée |
+| **Fake** | implémentation simplifiée mais fonctionnelle | l'état du résultat |
+
+### Le catalogue sous cinq formes
+
+Le constructeur de `CalculateurDePrix` accepte n'importe quel catalogue. Chaque doublure sert un but.
+
+**Stub** : une réponse fixe, indépendante de l'ISBN.
+
+```python
+class CatalogueBouchon:
+    def __init__(self, prix: str = "10") -> None:
+        self._prix = Decimal(prix)
+
+    def prix_du_livre(self, isbn: str) -> Decimal:
+        return self._prix
+
+def test_total_avec_bouchon_ne_depend_pas_des_isbn() -> None:
+    calculateur = CalculateurDePrix(CatalogueBouchon())
+
+    # 10 + (10 + 1/10) = 20.10
+    assert calculateur.total([livre("a"), livre("b")]) == Decimal("20.10")
+```
+
+**Spy** : on relit les appels.
+
+```python
+class CatalogueEspion:
+    def __init__(self) -> None:
+        self.isbn_demandes: list[str] = []
+
+    def prix_du_livre(self, isbn: str) -> Decimal:
+        self.isbn_demandes.append(isbn)
+        return Decimal("1")
+
+def test_total_interroge_le_catalogue_une_fois_par_livre_dans_l_ordre() -> None:
+    espion = CatalogueEspion()
+
+    CalculateurDePrix(espion).total([livre("a"), livre("b"), livre("c")])
+
+    assert espion.isbn_demandes == ["a", "b", "c"]
+```
+
+**Mock** : la bibliothèque standard fournit `unittest.mock`.
+
+```python
+from unittest.mock import create_autospec
+
+def test_total_avec_mock_verifie_l_appel() -> None:
+    catalogue = create_autospec(Catalogue, instance=True)
+    catalogue.prix_du_livre.return_value = Decimal("5")
+
+    assert CalculateurDePrix(catalogue).total([livre("x")]) == Decimal("5")
+    catalogue.prix_du_livre.assert_called_once_with("x")
+```
+
+`create_autospec` copie la signature du `Protocol` : un appel avec de mauvais arguments échoue.
+
+**Fake** : un vrai catalogue, sans base.
+
+```python
+class CatalogueEnMemoire:
+    def __init__(self, prix: dict[str, Decimal] | None = None) -> None:
+        self._prix = dict(prix or {})
+
+    def ajouter_livre(self, isbn: str, prix: Decimal) -> None:
+        self._prix[isbn] = prix
+
+    def prix_du_livre(self, isbn: str) -> Decimal:
+        if isbn not in self._prix:
+            raise LivreInconnuError(isbn)
+        return self._prix[isbn]
+```
+
+Un fake reproduit le **comportement** (erreur pour un ISBN inconnu). Un stub renvoie une réponse. C'est la différence qui compte.
+
+### Quelle doublure choisir
+
+| Situation | Doublure |
+|-----------|----------|
+| Le test vérifie un calcul, la source du prix importe peu | Stub |
+| Le test vérifie une interaction (qui appelle quoi, combien de fois) | Spy ou Mock |
+| Beaucoup de tests, un comportement réaliste est nécessaire | Fake |
+| Le test doit exécuter la vraie technologie | Aucune : vrai adaptateur, voire Testcontainers |
+
+Piège des mocks : un test qui vérifie surtout les appels est couplé à l'implémentation.
+Un refactoring qui garde le comportement le casse. Préférez le stub ou le fake quand l'état suffit.
+
+### Test de contrat
+
+Le fake peut mentir. Un test de contrat s'exécute sur toutes les implémentations de `Catalogue` :
+
+```python
+@pytest.fixture(params=[fabrique_en_memoire, fabrique_sqlite], ids=["fake", "sqlite"])
+def catalogue(request: pytest.FixtureRequest) -> CatalogueEnMemoire | CatalogueSqlite:
+    fabrique: Callable[[], CatalogueEnMemoire | CatalogueSqlite] = request.param
+    return fabrique()
+
+def test_retrouve_le_prix_ajoute(catalogue: CatalogueEnMemoire | CatalogueSqlite) -> None:
+    catalogue.ajouter_livre("777", Decimal("4.20"))
+    assert catalogue.prix_du_livre("777") == Decimal("4.20")
+
+def test_isbn_inconnu_leve_une_erreur(catalogue: Catalogue) -> None:
+    with pytest.raises(LivreInconnuError, match="999"):
+        catalogue.prix_du_livre("999")
+```
+
+Chaque test s'exécute deux fois : sur le fake et sur SQLite. Si le fake diverge de SQLite, un test échoue.
+`fabrique_sqlite` crée une connexion neuve à chaque appel : plus d'état partagé, plus de conflit sur l'ISBN `777`.
+
+### Testcontainers
+
+Une base SQLite en mémoire est elle-même une doublure légère. Elle se comporte comme SQLite, pas comme PostgreSQL.
+Quand la production tourne sur PostgreSQL, le test d'intégration doit utiliser PostgreSQL.
+[Testcontainers](https://testcontainers.com/) démarre un vrai conteneur Docker pour la durée des tests.
+
+Esquisse (démonstration à lancer avec Docker, non incluse dans le dépôt) :
+
+```python
+import pytest
+from collections.abc import Iterator
+
+from testcontainers.postgres import PostgresContainer
+
+@pytest.fixture(scope="session")
+def url_postgres() -> Iterator[str]:
+    with PostgresContainer("postgres:16") as postgres:
+        yield postgres.get_connection_url()
+```
+
+Le conteneur démarre une fois par session de test. Chaque test crée ensuite sa propre table ou son propre schéma.
+Prix : quelques secondes de démarrage et Docker disponible, y compris dans la CI.
+
+Règle pratique :
+
+| Niveau | Outil |
+|--------|-------|
+| Logique de calcul | stub ou fake, quelques millisecondes |
+| Adaptateur SQLite | vrai SQLite en mémoire |
+| Adaptateur PostgreSQL | Testcontainers |
+
+### Exercices
+
+1. Écrivez un fake d'horloge (`Horloge` avec `maintenant()`). Pour quel test de `bookai` serait-il utile ?
+2. Cassez volontairement `CatalogueEnMemoire` (il renvoie `Decimal(0)` pour un ISBN inconnu). Quels tests de contrat échouent ?
+3. Remplacez le mock du bloc par un stub. Que perdez-vous ? Qu'y gagnez-vous ?
+
+## 9 - Tests unitaires, sociaux et d'intégration (35 min)
+
+### Objectifs
+
+- distinguer test unitaire solitaire, test unitaire social et test d'intégration ;
+- placer chaque test de bookai dans une catégorie ;
+- relire le résultat de mutation après le refactoring.
+
+### Trois catégories
+
+Martin Fowler distingue deux manières d'écrire un test unitaire :
+
+| Type | Principe | Doublures |
+|------|----------|-----------|
+| **Solitaire** | la classe testée est isolée de tous ses collaborateurs | stubs, mocks |
+| **Social** | la classe testée travaille avec ses vrais collaborateurs proches | fakes, objets réels |
+| **Intégration** | plusieurs composants, dont une technologie réelle | aucune sur la technologie testée |
+
+Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit une frontière (base, réseau, fichier).
+
+### Les tests de bookai après refactoring
+
+| Test | Type | Pourquoi |
+|------|------|----------|
+| `test_total_avec_bouchon_ne_depend_pas_des_isbn` | unitaire solitaire | le catalogue est remplacé par un stub |
+| `test_total_interroge_le_catalogue...` (espion), mock | unitaire solitaire | l'interaction est vérifiée |
+| `test_total_premier_livre_sans_taxe` etc. | unitaire social | vrai `Book`, `CatalogueEnMemoire` réel, vrai calcul |
+| `test_retrouve_le_prix_ajoute[sqlite]` | intégration | vrai SQLite |
+| `test_application_assemblee_calcule_un_prix` | intégration | racine de composition, vrai SQLite, vrai calcul |
+
+Le test d'intégration d'assemblage :
+
+```python
+def test_application_assemblee_calcule_un_prix() -> None:
+    calculateur = creer_calculateur()
+    livres = [Book("T", "A", 2000, "111"), Book("T", "A", 2000, "222")]
+
+    assert calculateur.total(livres) == Decimal("22.48")
+```
+
+Il vérifie que les pièces s'emboîtent. Il n'a pas besoin de couvrir toutes les règles : les tests unitaires s'en chargent.
+
+### Proportions
+
+La pyramide classique : beaucoup de tests unitaires, moins d'intégration, très peu de bout en bout.
+Pour une application très orientée accès aux données, on parle aussi de « trophée » : plus d'intégration.
+La proportion dépend de l'endroit où vivent les risques. Ici, la règle de calcul est le risque principal.
+
+### Relire le test de mutation
+
+On relance `mutmut run` sur le code refactoré, avec les tests de la PR #18 pour `Book` et `Library`.
+
+| Étape | Mutants | Tués | Survivants | Sans test |
+|-------|--------:|-----:|-----------:|----------:|
+| `feat/prix-sqlite` (état global) | | | | mutmut échoue : `IntegrityError` |
+| Après refactoring, 20 tests | 106 | 70 | 22 | 14 |
+| Après tests de `Book` (PR #18) et tests ciblés, 28 tests | 106 | 93 | 13 | 0 |
+
+Trois enseignements.
+
+1. **Le refactoring rend le test de mutation possible.** Sans état global, la suite se répète.
+2. **Les 14 mutants « sans test »** étaient dans `Book`, `Library` et `LibraryMember`. Les tests de la PR #18 les tuent.
+3. **Les survivants de `tarif.py` pointent une règle non testée.** Ce diff survit :
+
+   ```diff
+   -        taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, ROUND_HALF_UP)
+   +        taxe = Decimal(0) if total == 0 else (1 / total).quantize(CENT, None)
+   ```
+
+   Avec `None`, `Decimal` utilise son arrondi par défaut (au pair). Aucun test ne tombait sur une égalité exacte.
+   Le test qui le tue utilise un prix de 8 : `1 / 8 = 0,125`. `ROUND_HALF_UP` donne 0,13, l'arrondi au pair donne 0,12.
+
+   ```python
+   def test_total_arrondit_la_taxe_vers_le_haut_sur_une_egalite() -> None:
+       calculateur = CalculateurDePrix(CatalogueBouchon("8"))
+
+       assert calculateur.total([livre("a"), livre("b")]) == Decimal("16.13")
+   ```
+
+   C'est la règle d'arrondi décidée par l'humain à la boucle 1 du cours précédent. Les anciens tests ne la protégeaient pas.
+
+Autre cas : `raise LivreInconnuError(isbn)` devenu `LivreInconnuError(None)` survivait, car le test ne vérifiait que le type.
+Le test porte maintenant `match="999"`.
+
+Les 13 survivants restants se répartissent entre mutants équivalents (SQL en minuscules, `quantize` sur des montants multiples de 0,5 dans `total_avec_remise`)
+et code d'assemblage de `composition.py`, à examiner en exercice.
+
+### Exercices
+
+1. Classez chaque test de `tests/` dans le tableau solitaire, social ou intégration.
+2. Parmi les 13 survivants de `composition.py` et de `catalogue.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
+3. Réécrivez un test social en test solitaire. Que gagne-t-on ? Que perd-on ?
+
+## 10 - Architecture hexagonale et VSA (45 min)
+
+### Objectifs
+
+- lire le refactoring comme une architecture hexagonale ;
+- décrire une architecture en tranches verticales (VSA) ;
+- choisir selon le contexte.
+
+### L'hexagone, déjà là
+
+Le refactoring des blocs 5 à 8 a produit les éléments de l'architecture hexagonale (ports et adaptateurs).
+
+| Élément hexagonal | Dans bookai |
+|-------------------|-------------|
+| Domaine | `Book`, `LibraryMember`, `CalculateurDePrix` |
+| Port sortant | `Catalogue` (`Protocol`) |
+| Adaptateurs sortants | `CatalogueSqlite`, `CatalogueEnMemoire` |
+| Racine de composition | `composition.py` |
+| Adaptateur entrant | à créer : une API HTTP ou une ligne de commande |
+
+```mermaid
+flowchart LR
+    API[Adaptateur entrant<br/>HTTP ou CLI] --> DOM
+    subgraph Hexagone
+        DOM[CalculateurDePrix<br/>Book, LibraryMember]
+        PORT{{Catalogue}}
+        DOM --> PORT
+    end
+    SQL[CatalogueSqlite] -.-> PORT
+    MEM[CatalogueEnMemoire] -.-> PORT
+```
+
+Règle de dépendance : les flèches du code source vont toujours vers l'intérieur.
+Le domaine n'importe ni `sqlite3`, ni un framework web. Vérifiable : `grep -r "import sqlite3" src/bookai/tarif.py` ne trouve rien.
+
+Organisation de dossiers possible :
+
+```text
+src/bookai/
+  domaine/        Book, LibraryMember, tarif.py
+  ports/          catalogue.py   (Protocol)
+  adaptateurs/    catalogue_sqlite.py, catalogue_memoire.py, api.py
+  composition.py
+tests/
+  domaine/        tests unitaires
+  adaptateurs/    tests de contrat et d'intégration
+```
+
+Atelier : un adaptateur entrant. Ajoutez une API FastAPI `GET /membres/{id}/prix` qui appelle `CalculateurDePrix`.
+Le domaine ne change pas. Seuls `adaptateurs/api.py` et `composition.py` évoluent.
+
+### Vertical Slice Architecture (VSA)
+
+L'architecture en couches (ou hexagonale) découpe par rôle technique : contrôleurs, services, accès aux données.
+La VSA découpe par fonctionnalité : chaque tranche contient tout ce dont une fonctionnalité a besoin, de l'entrée à la base.
+
+```text
+src/bookai/
+  emprunter/
+    handler.py        la fonctionnalité « emprunter un livre »
+    tests/
+  facturer/
+    handler.py        la fonctionnalité « calculer le prix »
+    catalogue.py      le port, propre à cette tranche
+    tests/
+  consulter_catalogue/
+    handler.py
+    tests/
+  partage/            ce qui est vraiment commun : Book, Decimal, erreurs
+```
+
+Principe : on minimise le couplage entre tranches et on maximise le couplage à l'intérieur d'une tranche.
+Une modification de « facturer » reste dans le dossier `facturer/`.
+
+### Comparaison
+
+| Critère | Couches / hexagonale | VSA |
+|---------|----------------------|-----|
+| Découpage | par rôle technique | par fonctionnalité |
+| Ajouter une fonctionnalité | touche plusieurs dossiers | ajoute un dossier |
+| Règles métier partagées | naturelles dans le domaine | à placer dans `partage/`, avec discipline |
+| Remplacer une technologie (base, framework) | un adaptateur | à refaire tranche par tranche |
+| Risque | abstractions en excès, fichiers de transit | duplication, dérive entre tranches |
+| Convient à | domaine riche, règles partagées, longue durée | nombreuses fonctionnalités indépendantes, équipes en parallèle |
+
+Les deux approches se combinent : une tranche peut avoir une structure hexagonale interne, avec son propre port.
+
+### Pour bookai
+
+- La règle de prix (taxe, arrondi, remise) est riche et partagée : un domaine hexagonal la protège bien.
+- Les fonctionnalités « emprunter », « facturer », « consulter le catalogue » sont indépendantes : une VSA convient.
+- Un choix raisonnable : tranches par fonctionnalité, domaine de tarification partagé et isolé dans `partage/`.
+
+### Retour à l'exercice de revue de code
+
+L'[exercice de revue](exercice-revue-de-code-architectures.md) compare six projets. Reprenez-le avec ce vocabulaire :
+`spring-petclinic` (couches), le template FastAPI (couches plates), les projets RealWorld (par ressource, proches d'une VSA).
+Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou pourquoi ils n'existent pas.
+
+### Exercices
+
+1. Dessinez l'hexagone de bookai avec l'API ajoutée. Placez chaque fichier.
+2. Découpez bookai en tranches VSA. Qu'y a-t-il dans `partage/` ? Pourquoi ?
+3. Une nouvelle règle de remise fidélité arrive. Combien de fichiers modifie-t-on dans chaque organisation ?
+
+## À retenir
+
+1. Un test de mutation mesure ce que les assertions vérifient. La couverture de lignes ne le mesure pas.
+2. Un test qui attend l'erreur d'un code faux fige un bogue.
+3. Un état global (Singleton déguisé) rend les tests non répétables. mutmut l'a révélé.
+4. La cohésion se lit dans le tableau méthode / attribut.
+5. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
+6. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
+7. Une abstraction décrit le besoin du client. L'interface appartient au client.
+8. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
+9. Un test de contrat garde le fake honnête.
+10. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
+11. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
+
+## Exercice final (hors séance)
+
+Sur un fork de bookai-python, à partir de `feat/prix-sqlite` :
+
+1. Appliquez le refactoring (`CalculateurDePrix`, `Catalogue`, deux implémentations, racine de composition).
+2. Ajoutez un adaptateur PostgreSQL et son test avec Testcontainers.
+3. Ajoutez un adaptateur entrant (API ou ligne de commande).
+4. Lancez `mutmut run`. Tuez au moins trois survivants. Justifiez les mutants équivalents.
+5. Ouvrez une PR. La CI (lint, tests, mutation) doit être verte. Le commentaire de mutation doit apparaître.
+
+Barème indicatif : conception (6), tests (6), mutation (4), lisibilité de la PR (4).
