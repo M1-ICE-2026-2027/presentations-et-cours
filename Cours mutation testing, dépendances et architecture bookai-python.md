@@ -708,9 +708,9 @@ Avec `Book.__init__(..., isbn: Isbn)`, la première ligne est refusée :
 error: Argument of type "Literal['Herbert']" cannot be assigned to parameter "isbn" of type "Isbn"
 ```
 
-`pyright` refuse aussi `prix_du_livre(alice.member_id())` : un `MemberId` n'est pas un `Isbn`.
-`NewType` distingue des valeurs de même représentation. Il ne contrôle pas leur contenu : `Isbn("abc")` passe.
-Le titre et l'auteur restent des `str`, et les intervertir passe toujours. Un type par concept qui compte, pas un par champ.
+`pyright` refuse aussi `prix_du_livre(alice.member_id())` : `MemberId` et `Isbn` sont deux types distincts.
+`NewType` distingue des valeurs de même représentation. Le contenu reste libre : `Isbn("abc")` passe.
+Le titre et l'auteur restent des `str`, et les intervertir passe toujours. Réservez les types aux concepts qui portent une règle ou un vocabulaire.
 
 #### Second cran : l'objet-valeur qui refuse sa valeur
 
@@ -979,9 +979,9 @@ Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai
 
 - Les smells de structure : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), méthode trop longue, code dupliqué, envie de fonctionnalité.
   Leurs remèdes sont des refactorings de structure (blocs 5 et suivants).
-- Ce qui n'est pas annoté. `Any` (le `fetchone()` de SQLite), `cast` et `# type: ignore` coupent la chaîne de vérification.
+- Le code non annoté. `Any` (le `fetchone()` de SQLite), `cast` et `# type: ignore` coupent la chaîne de vérification.
 - Les valeurs. `pyright` vérifie des types ; le constructeur et les tests vérifient les valeurs. La suite de tests et le test de mutation restent nécessaires :
-  un type écrit une fois ce que dix tests répétaient, et il ne dit rien du calcul de la taxe.
+  un type écrit une fois ce que dix tests répétaient, et il laisse le calcul de la taxe à vérifier.
 - Le coût. Chaque type ajoute un nom, une conversion, une ligne de plus dans les tests. Créez un type quand une règle s'applique à la valeur
   (prix positif, ISBN valide), quand deux valeurs de même représentation se confondent (ISBN et email), ou quand la valeur traverse plusieurs couches.
 
