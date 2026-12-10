@@ -344,6 +344,8 @@ Les extraits de cette section ont été exécutés : `ruff`, `pyright` en mode s
 - [Code Maintainability: How to Make Changes Safer](https://kodus.io/en/enhancing-code-maintainability-guide/), Edvaldo Freitas (Kodus).
   Le guide recommande d'améliorer la maintenabilité dans les PR ordinaires et de croiser plusieurs signaux (complexité, duplication, couplage, smells, fréquence de changement).
 - [Le cauchemar des acronymes](https://bestofbusinessanalyst.fr/le-cauchemar-des-acronymes-le-petit-guide-de-survie-pour-une-communication-claire/), Alice Svadchii.
+- [Code maintainability: what is it and why is it important](https://blog.jetbrains.com/qodana/2026/05/code-maintainability-what-is-it-and-why-is-it-important/), blog JetBrains Qodana (mai 2026).
+- [Recherche partagée Google AI Mode](https://share.google/aimode/FqEwupTpl3h0TwL2Z), citée en séance.
 
 ## 3 - Typage (20 min)
 
@@ -415,6 +417,8 @@ Corrigez-les. Les tests existants passent-ils sans modification ?
 
 Une classe est cohésive quand ses méthodes travaillent sur les mêmes données et servent la même raison de changer.
 Le principe de responsabilité unique (SRP) formule la même idée : une classe a une seule raison de changer.
+
+Lecture : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), n° 14 de la série Code Smell.
 
 ### Un test simple : qui utilise quelle donnée ?
 
@@ -560,6 +564,9 @@ _CONNEXION = sqlite3.connect(":memory:")       # Singleton déguisé
 | Parallélisme | une connexion SQLite partagée entre threads pose problème |
 | Substitution impossible | on ne peut pas donner un autre catalogue à `calculator()` |
 
+Lecture : [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) (n° 32) et
+[Global Functions](https://dev.to/mcsee/code-smell-17-global-functions-4b82) (n° 17), série Code Smell.
+
 ### Ce qui reste légitime
 
 Une instance unique est parfois utile : une connexion, un pool, une configuration.
@@ -703,6 +710,8 @@ Le refactoring du bloc 6 fait passer `calculator()` du niveau **global** au nive
 Un objet ne parle qu'à ses voisins immédiats. `membre.borrowed_books()[0].isbn()` traverse deux objets.
 Chaque point supplémentaire lie le code appelant à la structure de plusieurs classes.
 
+Lecture : [Long Chains Of Collaborations](https://dev.to/mcsee/code-smell-08-long-chains-of-collaborations-30c3), n° 8 de la série Code Smell.
+
 ### Stabilité
 
 Un module doit dépendre de modules plus stables que lui. `Catalogue` (une méthode) change rarement.
@@ -818,6 +827,8 @@ Un fake reproduit le **comportement** (erreur pour un ISBN inconnu). Un stub ren
 
 Piège des mocks : un test qui vérifie surtout les appels est couplé à l'implémentation.
 Un refactoring qui garde le comportement le casse. Préférez le stub ou le fake quand l'état suffit.
+
+Lecture : [Mocking Business](https://dev.to/mcsee/code-smell-30-mocking-business-3glm), n° 30 de la série Code Smell.
 
 ### Test de contrat
 
