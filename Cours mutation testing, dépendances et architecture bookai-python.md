@@ -384,6 +384,25 @@ Si oui, c'est une erreur métier. Elle fait partie de ce que la fonction peut r�
 | Union nommée | `Trouve \| Inconnu` | une variante par issue, avec les mots du domaine |
 | Either (Result) | `Ok[T] \| Err[E]` | « un résultat de type `T`, ou une erreur de type `E` » |
 
+#### D'où viennent Maybe et Either
+
+Ces deux types viennent des langages fonctionnels typés. Ils écrivent l'absence et l'échec comme des valeurs ordinaires.
+
+- **Maybe** (ou *Option*) : une valeur, ou rien. Deux variantes : `Some(valeur)` et `Nothing`.
+- **Either** : l'une de deux valeurs, de types différents. Haskell les nomme `Left` et `Right`. Par convention, `Left` porte l'erreur
+  et `Right` la valeur correcte (*right* veut aussi dire « juste »). Quand le côté gauche est toujours une erreur, d'autres langages
+  parlent de **Result**, avec `Ok` et `Err`.
+
+| Langage | Absence | Succès ou erreur |
+|---------|---------|------------------|
+| Haskell | `Maybe` (`Just`, `Nothing`) | `Either` (`Left`, `Right`) |
+| OCaml, F# | `option` (`Some`, `None`) | `result` (`Ok`, `Error`) |
+| Scala | `Option` (`Some`, `None`) | `Either` (`Left`, `Right`) |
+| Rust | `Option` (`Some`, `None`) | `Result` (`Ok`, `Err`) |
+| Java | `Optional` | aucun type standard |
+| Python | `X \| None` | aucun type standard |
+| ce cours | `X \| None` | `Resultat` (`Ok`, `Err`), noms empruntés à Rust |
+
 #### Maybe : l'absence
 
 ```python
@@ -395,7 +414,7 @@ prix_ou_rien("111").quantize(CENT)    # pyright : "quantize" is not a known attr
 `pyright` oblige à traiter le cas `None` avant d'utiliser la valeur. `None` dit qu'il manque quelque chose
 et ne dit pas pourquoi : ISBN inconnu, base vide, livre retiré ?
 
-Un `Maybe` complet (`Some` ou `Nothing`) ajoute les opérations `map` et `and_then` décrites plus bas pour `Either`.
+Un `Maybe` complet (`Some` ou `Nothing`, voir ci-dessus) ajoute les opérations `map` et `and_then` décrites plus bas pour `Either`.
 `X | None` est la forme native de Python.
 
 #### Union nommée : une variante par issue
@@ -476,6 +495,27 @@ type Resultat[T, E] = Ok[T] | Err[E]
 - `map`, `and_then` et `filter` agissent sur `Ok` et laissent `Err` intact : la première erreur traverse les étapes suivantes.
 - Dans `Err`, la fonction reçue a pour paramètre `Never`, le type qui n'a aucune valeur. Cela dit que `Err` n'appelle jamais cette fonction.
   C'est aussi ce qui permet à `pyright` de typer les `lambda` écrites dans une chaîne.
+
+#### Où les trouver : code maison ou bibliothèque
+
+Python n'a ni `Maybe` ni `Either` dans sa bibliothèque standard, seulement `X | None`. Deux voies : écrire les types soi-même, ou importer une bibliothèque.
+
+| Voie | Import | À retenir |
+|------|--------|-----------|
+| Écrire soi-même | aucun : la trentaine de lignes ci-dessus | on voit ce que le type contient, on choisit ses noms, on n'ajoute aucune dépendance |
+| [result](https://github.com/rustedpy/result) | `from result import Ok, Err, Result` | un `Result` à la Rust, avec `map` et `and_then`. Les noms sont ceux du cours. |
+| [returns](https://github.com/dry-python/returns) (dry-python) | `from returns.result import Success, Failure, Result` et `from returns.maybe import Some, Nothing, Maybe` | `Maybe` et `Result`, avec `map` et `bind`, plus des outils de composition |
+| [Expression](https://github.com/dbrattli/Expression) | `from expression import Ok, Error, Some, Nothing` | `Option` et `Result` inspirés de F#, avec `map`, `bind` et `filter` |
+
+Installation : `uv add returns`. Les noms changent d'une bibliothèque à l'autre : `and_then` du cours s'appelle `bind` dans `returns` et dans `Expression`.
+La chaîne du cours devient avec `returns` :
+
+```python
+lire_isbn(saisie).bind(catalogue.chercher_prix).map(arrondi_au_centime)   # lire_isbn rend Success(...) ou Failure(...)
+```
+
+Avant d'adopter une bibliothèque, regardez la date de sa dernière version sur PyPI et les versions de Python qu'elle prend en charge.
+Le cours écrit ses propres types pour montrer leur contenu. Sur un projet, une bibliothèque entretenue évite de les maintenir soi-même.
 
 ### Une signature honnête
 
@@ -623,9 +663,7 @@ et répond par un message générique.
    pour que la division par zéro ne puisse plus s'écrire. Pour bookai : un `Prix` positif (exercice 2, corrigé au bloc 4).
    La même page propose aussi de passer des rappels (`onSuccess`, `onError`), à manier avec prudence.
 
-Le coût : un vocabulaire à partager dans l'équipe, des `lambda` plus nombreuses. En production, la bibliothèque
-[returns](https://github.com/dry-python/returns) fournit `Result` (`Success`, `Failure`), `Maybe` (`Some`, `Nothing`)
-avec `map` et `bind`. Le cours écrit ses propres types pour montrer ce qu'ils contiennent.
+Le coût : un vocabulaire à partager dans l'équipe, des `lambda` plus nombreuses. Les bibliothèques possibles sont citées dans « Où les trouver ».
 
 Les extraits de ce bloc ont été exécutés : `ruff`, `pyright` en mode strict et `pytest` (12 tests) passent.
 
@@ -680,7 +718,7 @@ Deux formules guident le bloc :
 | [Mutable Getters](https://dev.to/mcsee/code-smell-256-mutable-getters-1e4e) (256), [Setters](https://dev.to/mcsee/code-smell-28-setters-2hih) (28) | `borrowed_books()` rend la liste interne | `Sequence`, `tuple`, `frozen=True` | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html) |
 | [Switch/case/elseif](https://dev.to/mcsee/code-smell-36-switch-case-elseif-else-if-statements-h6c) (36), [Switches With Defaults](https://dev.to/mcsee/code-smell-110-switches-with-defaults-1ibb) (110), [Instance Type Checking](https://dev.to/mcsee/code-smell-23-instance-type-checking-1i90) (23) | la traduction d'une erreur en code HTTP | union fermée et `match` exhaustif | [Replace Conditional with Polymorphism](https://refactoring.com/catalog/replaceConditionalWithPolymorphism.html), variante par les données |
 
-### 1. Primitive Obsession : un type par concept qui compte
+### Primitive Obsession : un type par concept qui compte
 
 Le code de départ accepte ces appels, et `pyright` strict ne dit rien :
 
@@ -765,7 +803,7 @@ Le `try` reste à la frontière, où une bibliothèque lève. Il convertit l'exc
 Dans `Prix`, le mutant `< 0` devenu `<= 0` survit tant qu'aucun test ne construit un prix nul. Le test `Prix(Decimal(0))` le tue :
 un survivant désigne un test manquant (bloc 1).
 
-### 2. États qui s'excluent : une union plutôt qu'un booléen
+### États qui s'excluent : une union plutôt qu'un booléen
 
 `Book._is_available` et `LibraryMember._borrowed_books` portent la même information à deux endroits.
 Rien ne les garde d'accord :
@@ -844,7 +882,7 @@ Le résultat de `borrow_book` peut être ignoré par l'appelant, et `pyright` st
 (désactivée par défaut) le signale : `Result of call expression is of type "Resultat[Emprunte, DejaEmprunte]" and is not used`.
 Activez-la quand vos fonctions rendent des erreurs typées.
 
-### 3. Les cas d'échec deviennent des types
+### Les cas d'échec deviennent des types
 
 Les exceptions pour des cas attendus, le `None` qui cache un échec et les codes de retour disent la même chose hors du type : « cet appel peut échouer ».
 Le bloc 3 a montré trois formes qui l'écrivent dans la signature. Elles servent d'autres smells de la carte :
@@ -860,7 +898,7 @@ Le catalogue de Fowler connaît deux gestes sur ce sujet :
 [Replace Exception with Precheck](https://refactoring.com/catalog/replaceExceptionWithPrecheck.html).
 Le type de retour est une troisième voie, que `pyright` vérifie.
 
-### 4. Collections et mutabilité : la lecture seule dans le type
+### Collections et mutabilité : la lecture seule dans le type
 
 `borrowed_books()` rend la liste interne. Le tableau de chasse du bloc 2 a relevé le défaut.
 Le type de retour dit déjà quelque chose :
@@ -888,7 +926,7 @@ Les mêmes outils protègent les valeurs :
 | constante | `PRIX_MAX: Final = Decimal(100)` | `"PRIX_MAX" is declared as Final and cannot be reassigned` |
 | séquence en lecture seule | `Sequence[T]`, `tuple[T, ...]` | l'attribut `append` n'existe pas |
 
-### 5. Valider à la frontière : « parse, don't validate »
+### Valider à la frontière : « parse, don't validate »
 
 Une fonction qui vérifie et ne retient rien perd l'information :
 
@@ -917,7 +955,7 @@ Au-delà, seuls circulent des types du domaine.
 Une réserve : `NewType` n'empêche pas `Isbn("abc")`. Une convention (seul `lire_isbn` construit un `Isbn`) tient la règle.
 Un objet-valeur avec contrôle dans `__post_init__` (comme `Prix`) l'impose.
 
-### 6. `match` exhaustif : ne pas le désarmer
+### `match` exhaustif : ne pas le désarmer
 
 Un `match` sur une union fermée remplace une chaîne de `if` sur des codes. `pyright` vérifie qu'aucune variante n'est oubliée,
 tant que le `match` ne contient pas de cas par défaut :
@@ -960,7 +998,7 @@ L'union fermée et le `match` rangent le comportement par opération : ajouter u
 les `match` à compléter. Le polymorphisme le range par variante : ajouter une variante est simple, ajouter une opération touche toutes les classes.
 Choisissez selon ce qui change le plus souvent.
 
-### 7. Autres pistes
+### Autres pistes
 
 Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai ou sur un dépôt de l'exercice de revue de code.
 
@@ -974,7 +1012,7 @@ Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai
 | des grandeurs de même représentation (euros et jours, montants de devises différentes) | `NewType` ou objet-valeur par grandeur |
 | une chaîne d'`isinstance` ([Instance Type Checking](https://dev.to/mcsee/code-smell-23-instance-type-checking-1i90), n° 23) | union fermée et `match`, ou polymorphisme |
 
-### 8. Ce que le typage ne règle pas
+### Ce que le typage ne règle pas
 
 - Les smells de structure : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), méthode trop longue, code dupliqué, envie de fonctionnalité.
   Leurs remèdes sont des refactorings de structure (blocs 5 et suivants).
@@ -1021,7 +1059,7 @@ Lecture : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), n�
 Prenez `LibraryMember` sur `feat/prix-sqlite`. Le test se fait en deux tableaux : ce que chaque méthode lit dans la classe,
 puis ce qu'elle tire de l'extérieur.
 
-**Tableau 1 : les attributs de la classe**
+**Les attributs de la classe**
 
 | Méthode | `_member_id` | `_name` | `_email` | `_borrowed_books` |
 |---------|:------------:|:-------:|:--------:|:-----------------:|
@@ -1035,7 +1073,7 @@ puis ce qu'elle tire de l'extérieur.
 | `calculator()` | | | | x |
 | `prix_avec_remise()` | | | | x |
 
-**Tableau 2 : ce que la classe tire de l'extérieur**
+**Ce que la classe tire de l'extérieur**
 
 | Méthode | Collaborateurs appelés | Définitions de module utilisées |
 |---------|------------------------|---------------------------------|
@@ -1048,8 +1086,8 @@ Les autres méthodes (`__init__`, `member_id()`, `name()`, `email()`, `borrowed_
 
 ### Lire les deux tableaux
 
-Le tableau 1 seul suggère une classe presque cohésive : cinq des huit méthodes (hors constructeur) lisent `_borrowed_books`.
-Le tableau 2 corrige cette impression.
+Le premier tableau seul suggère une classe presque cohésive : cinq des huit méthodes (hors constructeur) lisent `_borrowed_books`.
+Le second tableau corrige cette impression.
 
 Parmi les attributs, `calculator()` et `prix_avec_remise()` lisent la liste d'emprunts seule, et `prix_avec_remise()` n'en utilise que la taille.
 Aucune des deux ne lit l'identité ni les coordonnées du membre. Elles dépendent en revanche de beaucoup d'éléments extérieurs :
@@ -1059,7 +1097,7 @@ Ce sont des règles de tarification.
 Une évolution de la tarification oblige à modifier la classe qui décrit un membre. Deux raisons de changer vivent dans une classe :
 la vie du membre (identité, emprunts) et la tarification.
 
-Le tableau 2 fait apparaître deux autres défauts :
+Le second tableau fait apparaître deux autres défauts :
 
 - `calculator()` lit les prix du catalogue, `prix_avec_remise()` utilise la constante `PRIX_PAR_LIVRE`.
   Deux règles de prix cohabitent sans lien entre elles.
