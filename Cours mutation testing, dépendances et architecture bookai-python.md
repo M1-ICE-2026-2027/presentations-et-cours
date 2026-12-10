@@ -1,6 +1,6 @@
 # Du test de mutation à l'architecture hexagonale : cours à partir de bookai-python
 
-Ce cours dure 6 heures. Il prolonge le cours
+Ce cours prolonge le cours
 [Agilité, XP, TDD et TAD](Cours%20agilité%20XP%20TDD%20TAD%20boucles%20bookai-python.md),
 qui s'est arrêté sur la boucle 3 : `calculator()` lit ses prix dans une base SQLite.
 Le dépôt est [bookai-python](https://github.com/M1-ICE-2026-2027/bookai-python).
@@ -9,33 +9,32 @@ Le fil du cours : mesurer la qualité des tests, chasser les smells du code de d
 découvrir qu'un test ne se répète pas à cause d'un état global,
 puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 
-## Plan et durées
+## Plan
 
-| # | Bloc | Durée |
-|---|------|-------|
-| 0 | Ouverture et point de départ | 10 min |
-| 1 | Test de mutation | 45 min |
-| 2 | Refactoring et chasse aux smells | 25 min |
-| 3 | Typage | 30 min |
-| 4 | Typage fort et smells | |
-| 5 | Cohésion | 25 min |
-| | Pause | 10 min |
-| 6 | Dépendances | 20 min |
-| 7 | Injection de dépendances, Factory, Singleton | 45 min |
-| 8 | Abstractions | 15 min |
-| 9 | Découplage | 15 min |
-| | Pause | 10 min |
-| 10 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 35 min |
-| 11 | Tests unitaires, sociaux et d'intégration | 35 min |
-| 12 | Architecture hexagonale et VSA | 40 min |
-| | **Total** | **6 h hors bloc 4** |
+| # | Bloc |
+|---|------|
+| 0 | Ouverture et point de départ |
+| 1 | Test de mutation |
+| 2 | Refactoring et chasse aux smells |
+| 3 | Typage |
+| 4 | Typage fort et smells |
+| 5 | Cohésion |
+| | Pause |
+| 6 | Dépendances |
+| 7 | Injection de dépendances, Factory, Singleton |
+| 8 | Abstractions |
+| 9 | Découplage |
+| | Pause |
+| 10 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers |
+| 11 | Tests unitaires, sociaux et d'intégration |
+| 12 | Architecture hexagonale et VSA |
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
 Les extraits de code des blocs 7 à 11 forment un seul refactoring. Ils ont été exécutés ensemble :
 `ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
 Les extraits des blocs 2, 3 et 4 ont été exécutés à part, avec les mêmes outils.
 
-## 0 - Ouverture et point de départ (10 min)
+## 0 - Ouverture et point de départ
 
 ### Où en est le dépôt
 
@@ -75,7 +74,7 @@ class LibraryMember:
 Gardez cet extrait en tête. Il contient trois défauts que le cours va faire apparaître un par un :
 une connexion globale, un calcul de prix rangé dans une classe de membre, une dépendance directe sur une fonction concrète.
 
-## 1 - Test de mutation (45 min)
+## 1 - Test de mutation
 
 ### Objectifs
 
@@ -136,7 +135,7 @@ Il faut les reconnaître et les ignorer, sans viser 100 %.
    (indice : supprimez l'ISBN après le test). Quel inconvénient garde cette solution ?
 3. Changez `ROUND_HALF_UP` en `ROUND_DOWN` dans `calculator()`. Quels tests échouent ? Que dit cela de la suite ?
 
-## 2 - Refactoring et chasse aux smells (25 min)
+## 2 - Refactoring et chasse aux smells
 
 ### Objectifs
 
@@ -304,7 +303,7 @@ Le bloc 3 montre comment le typage écrit les cas attendus dans la signature. Le
 - [Code maintainability: what is it and why is it important](https://blog.jetbrains.com/qodana/2026/05/code-maintainability-what-is-it-and-why-is-it-important/), blog JetBrains Qodana (mai 2026).
 - [Recherche partagée Google AI Mode](https://share.google/aimode/FqEwupTpl3h0TwL2Z), citée en séance.
 
-## 3 - Typage (30 min)
+## 3 - Typage
 
 Le cours précédent a présenté les systèmes de types et le cas `total` dans `calculator()`. Ce bloc utilise le typage
 comme outil de conception, puis comme remède au smell des exceptions vu au bloc 2.
@@ -1002,7 +1001,7 @@ Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai
 - [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), Alexis King.
 - [Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/), Xtrem TDD : le `NonZeroDouble`, un type qui refuse la valeur.
 
-## 5 - Cohésion (25 min)
+## 5 - Cohésion
 
 ### Objectifs
 
@@ -1092,7 +1091,7 @@ Le paramètre `catalogue` du constructeur prépare le bloc 7.
 
 Faites les deux tableaux pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
 
-## 6 - Dépendances (20 min)
+## 6 - Dépendances
 
 ### Objectifs
 
@@ -1131,7 +1130,7 @@ La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annex
 Dessinez le graphe d'imports du paquet `bookai` avec `python -c "import bookai"` ou à la main.
 Quel module est le plus dépendu (couplage entrant) ? Lequel dépend du plus grand nombre de modules (couplage sortant) ?
 
-## 7 - Injection de dépendances, Factory, Singleton (45 min)
+## 7 - Injection de dépendances, Factory, Singleton
 
 ### Objectifs
 
@@ -1240,7 +1239,7 @@ flowchart LR
 2. Relancez `mutmut run`. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 
-## 8 - Abstractions (15 min)
+## 8 - Abstractions
 
 ### Objectifs
 
@@ -1302,7 +1301,7 @@ Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règ
 Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
 Faut-il le créer maintenant ? Appliquez les trois règles.
 
-## 9 - Découplage (15 min)
+## 9 - Découplage
 
 ### Objectifs
 
@@ -1346,7 +1345,7 @@ Un module doit dépendre de modules plus stables que lui. `Catalogue` (une méth
 
 Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sqlite3` ? Qu'est-ce qui dépend de `catalogue.py` ?
 
-## 10 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (35 min)
+## 10 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers
 
 ### Objectifs
 
@@ -1514,7 +1513,7 @@ Règle pratique :
 2. Cassez volontairement `CatalogueEnMemoire` (il renvoie `Decimal(0)` pour un ISBN inconnu). Quels tests de contrat échouent ?
 3. Remplacez le mock du bloc par un stub. Que perdez-vous ? Qu'y gagnez-vous ?
 
-## 11 - Tests unitaires, sociaux et d'intégration (35 min)
+## 11 - Tests unitaires, sociaux et d'intégration
 
 ### Objectifs
 
@@ -1607,7 +1606,7 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 2. Parmi les 13 survivants de `composition.py` et de `catalogue.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
 3. Réécrivez un test social en test solitaire. Que gagne-t-on ? Que perd-on ?
 
-## 12 - Architecture hexagonale et VSA (40 min)
+## 12 - Architecture hexagonale et VSA
 
 ### Objectifs
 
