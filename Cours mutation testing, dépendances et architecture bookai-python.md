@@ -1097,7 +1097,8 @@ Faites les deux tableaux pour `Library`. La classe est-elle cohésive ? Que feri
 
 - distinguer couplage entrant et sortant ;
 - repérer une dépendance cachée ;
-- lire un graphe d'imports.
+- lire un graphe d'imports ;
+- relier une dépendance de comportement au style de test qu'elle permet.
 
 ### Qu'est-ce qu'une dépendance
 
@@ -1115,20 +1116,56 @@ flowchart LR
 `library_member.py` importe une fonction concrète de `catalogue.py`. `catalogue.py` crée la base **au moment de l'import**.
 Importer le module suffit à déclencher un effet de bord.
 
-### Trois sortes de dépendances
+### Quatre sortes de dépendances
 
 | Sorte | Exemple dans bookai | Problème |
 |-------|---------------------|----------|
 | Visible | `from bookai.catalogue import prix_du_livre` | on la voit en haut du fichier |
 | Cachée | la connexion `_CONNEXION` partagée | rien dans la signature ne l'annonce |
 | Au chargement | création de la base à l'import | l'ordre des imports compte |
+| De comportement | `calculator()` compte sur ce que fait `prix_du_livre` : une requête SQL qui rend un prix ou lève `LivreInconnuError` | le test de `calculator()` exécute cette opération |
 
-La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annexe).
+Les trois premières décrivent par où A atteint B. La quatrième décrit ce que A attend de B : la valeur rendue, l'effet produit, l'erreur levée.
+Toute collaboration en crée une, que la dépendance soit visible ou cachée. La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annexe).
+
+### La dépendance de comportement vue par les tests
+
+Martin Fowler décrit deux manières d'écrire un test unitaire dans [UnitTest](https://martinfowler.com/bliki/UnitTest.html),
+avec les termes de Jay Fields :
+
+| Style | Collaborateurs | Ce qui arrive si le collaborateur a un défaut |
+|-------|----------------|-----------------------------------------------|
+| Solitaire | remplacés par des doublures | les tests de la classe restent verts |
+| Social | les vrais objets | les tests de la classe peuvent échouer aussi |
+
+Un test social accepte la dépendance de comportement : il porte sur la classe et tient les collaborateurs pour corrects.
+Fowler rapporte que les praticiens de XP ne trouvaient pas difficile de repérer le vrai défaut, même quand des tests voisins échouaient.
+Ils mettaient une doublure quand la collaboration était gênante (*awkward*), par exemple un service distant de vérification de carte bancaire.
+Certains y ajoutent la base de données et le système de fichiers, à cause du non-déterminisme et de la lenteur.
+Fowler présente cela comme une consigne utile. Une ressource stable et assez rapide peut rester dans un test unitaire, ajoute-t-il.
+
+Appliqué à `calculator()` :
+
+| Collaborateur | Nature | Test solitaire | Test social |
+|---------------|--------|:--------------:|:-----------:|
+| `Book` | objet en mémoire, déterministe | possible | possible, sans coût |
+| `prix_du_livre` | opération en base, câblée au niveau du module | impossible : rien à substituer | impossible sans la vraie base |
+
+La base de bookai est rapide (SQLite en mémoire). Le blocage vient de l'état partagé et de la dépendance câblée :
+
+- le test ne choisit pas ses données : les ISBN `111`, `222` et `333` sont créés à l'import ;
+- ce qu'un test ajoute par `ajouter_livre` reste pour les suivants, d'où l'ISBN `777` réservé et l'échec de mutmut ;
+- une panne SQL fait échouer le test de la tarification, qui vérifie en réalité les deux ensemble.
+
+Le test de `calculator()` est donc un test d'intégration. Aucun test unitaire de la tarification ne peut s'écrire tant que la dépendance reste câblée.
+L'injection (bloc 7) rend le choix au test : doublure, fake en mémoire ou vrai SQLite. Les blocs 10 et 11 classent les tests qui en résultent.
 
 ### Exercice
 
 Dessinez le graphe d'imports du paquet `bookai` avec `python -c "import bookai"` ou à la main.
 Quel module est le plus dépendu (couplage entrant) ? Lequel dépend du plus grand nombre de modules (couplage sortant) ?
+
+Pour chaque collaborateur de `calculator()`, dites si un test solitaire et un test social sont possibles aujourd'hui. Justifiez.
 
 ## 7 - Injection de dépendances, Factory, Singleton
 
@@ -1523,7 +1560,7 @@ Règle pratique :
 
 ### Trois catégories
 
-Martin Fowler distingue deux manières d'écrire un test unitaire :
+Martin Fowler distingue deux manières d'écrire un test unitaire ([UnitTest](https://martinfowler.com/bliki/UnitTest.html)) :
 
 | Type | Principe | Doublures |
 |------|----------|-----------|
