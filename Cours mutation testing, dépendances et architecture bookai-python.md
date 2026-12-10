@@ -17,22 +17,23 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | 1 | Test de mutation | 45 min |
 | 2 | Refactoring et chasse aux smells | 25 min |
 | 3 | Typage | 30 min |
-| 4 | Cohésion | 25 min |
+| 4 | Typage fort et smells | |
+| 5 | Cohésion | 25 min |
 | | Pause | 10 min |
-| 5 | Dépendances | 20 min |
-| 6 | Injection de dépendances, Factory, Singleton | 45 min |
-| 7 | Abstractions | 15 min |
-| 8 | Découplage | 15 min |
+| 6 | Dépendances | 20 min |
+| 7 | Injection de dépendances, Factory, Singleton | 45 min |
+| 8 | Abstractions | 15 min |
+| 9 | Découplage | 15 min |
 | | Pause | 10 min |
-| 9 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 35 min |
-| 10 | Tests unitaires, sociaux et d'intégration | 35 min |
-| 11 | Architecture hexagonale et VSA | 40 min |
-| | **Total** | **6 h** |
+| 10 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 35 min |
+| 11 | Tests unitaires, sociaux et d'intégration | 35 min |
+| 12 | Architecture hexagonale et VSA | 40 min |
+| | **Total** | **6 h hors bloc 4** |
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
-Les extraits de code des blocs 6 à 10 forment un seul refactoring. Ils ont été exécutés ensemble :
+Les extraits de code des blocs 7 à 11 forment un seul refactoring. Ils ont été exécutés ensemble :
 `ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
-Les extraits des blocs 2 et 3 ont été exécutés à part, avec les mêmes outils.
+Les extraits des blocs 2, 3 et 4 ont été exécutés à part, avec les mêmes outils.
 
 ## 0 - Ouverture et point de départ (10 min)
 
@@ -180,15 +181,15 @@ Relisez `catalogue.py` et `library_member.py` (bloc 0). Voici ce qu'une premièr
 
 | Smell | Dans bookai | Refactoring |
 |-------|-------------|-------------|
-| [Global Functions](https://dev.to/mcsee/code-smell-17-global-functions-4b82), [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) | `_CONNEXION` et `prix_du_livre` vivent au niveau du module. Tout appelant dépend de cet état. | injection par le constructeur (bloc 6) |
+| [Global Functions](https://dev.to/mcsee/code-smell-17-global-functions-4b82), [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) | `_CONNEXION` et `prix_du_livre` vivent au niveau du module. Tout appelant dépend de cet état. | injection par le constructeur (bloc 7) |
 | [Comment Abusers](https://dev.to/mcsee/code-smell-05-comment-abusers-2ba5) | le commentaire sur la taxe explique un calcul qui n'a pas de nom | [Extract Function](https://refactoring.com/catalog/extractFunction.html) : `taxe_sur(total)` |
 | nom qui ne dit pas le résultat | `calculator()` rend un total | [Change Function Declaration](https://refactoring.com/catalog/changeFunctionDeclaration.html) |
-| état interne exposé | `borrowed_books()`, `books()` et `members()` rendent la liste interne. L'appelant la modifie sans passer par la classe : `member.borrowed_books().append(livre)` saute `book.borrow()`. | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html) |
-| [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) | `ajouter_livre` accepte un prix négatif | type qui refuse la valeur (bloc 3) |
+| état interne exposé | `borrowed_books()`, `books()` et `members()` rendent la liste interne. L'appelant la modifie sans passer par la classe : `member.borrowed_books().append(livre)` saute `book.borrow()`. | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html), puis types en lecture seule (bloc 4) |
+| [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) | `ajouter_livre` accepte un prix négatif | type qui refuse la valeur (bloc 4) |
 | [Exceptions Polluting](https://dev.to/mcsee/code-smell-26-exceptions-polluting-pbn) | `class LivreInconnuError(Exception): pass` : une classe vide, l'ISBN n'existe que dans le message | porter la donnée dans l'exception (section sur les exceptions) |
 
 Cette liste n'est pas exhaustive. Les trois défauts annoncés au bloc 0 (connexion globale, calcul de prix rangé dans `LibraryMember`,
-dépendance directe sur une fonction concrète) sont corrigés aux blocs 4 à 7.
+dépendance directe sur une fonction concrète) sont corrigés aux blocs 5 à 8.
 
 ### Les noms et les acronymes
 
@@ -227,7 +228,7 @@ Elle appelle un flux basé sur les exceptions un « goto caché » et vise un co
 | Situation | Exemple dans bookai | Outil |
 |-----------|---------------------|-------|
 | Cas attendu par le métier | une personne saisit un ISBN inconnu dans une recherche | valeur de retour typée (bloc 3) |
-| Valeur que le métier interdit | un prix négatif | type qui refuse la valeur (bloc 3) |
+| Valeur que le métier interdit | un prix négatif | type qui refuse la valeur (bloc 4) |
 | Invariant cassé, panne technique | un livre emprunté absent du catalogue, disque plein | exception, remontée jusqu'à la frontière |
 | Erreur attrapée puis ignorée | `except Exception: return Decimal(0)` | smell : agir (journaliser, relancer) ou ne pas attraper |
 
@@ -274,11 +275,11 @@ La vidéo [Stop swallowing exceptions](https://youtu.be/YlkY1PBGO3Y) (Amigoscode
 - En Python, les exceptions font partie des idiomes du langage (`KeyError`, `StopIteration`, la philosophie « demander pardon plutôt que
   permission »). La règle réserve l'exception à l'exceptionnel et écrit le reste dans la signature.
 - Une exception brute ne doit pas sortir du système. La page Xtrem TDD la juge désagréable pour l'utilisateur et informative pour un attaquant.
-  L'adaptateur d'entrée (bloc 11) la traduit en réponse claire : « livre inconnu » pour un cas attendu, message générique et journal pour une panne.
-- Les blocs 6 à 10 gardent `prix_du_livre` avec son exception : le seul appelant est `calculator()`, pour des livres déjà empruntés.
+  L'adaptateur d'entrée (bloc 12) la traduit en réponse claire : « livre inconnu » pour un cas attendu, message générique et journal pour une panne.
+- Les blocs 7 à 11 gardent `prix_du_livre` avec son exception : le seul appelant est `calculator()`, pour des livres déjà empruntés.
   Si une recherche par saisie arrive, le résultat typé du bloc 3 s'impose.
 
-Le bloc 3 montre comment le typage écrit les cas attendus dans la signature.
+Le bloc 3 montre comment le typage écrit les cas attendus dans la signature. Le bloc 4 étend l'idée à d'autres smells.
 
 ### Exercices
 
@@ -358,7 +359,7 @@ Python typé a deux manières de dire « cet objet convient » :
 | Structurel | l'objet a les bonnes méthodes | `Protocol` |
 
 Un `Protocol` décrit un comportement attendu. Toute classe qui a les méthodes convient, sans hériter de rien.
-C'est l'outil des blocs 7 et 8.
+C'est l'outil des blocs 8 et 9.
 
 ### Exception et erreur métier
 
@@ -479,7 +480,7 @@ type Resultat[T, E] = Ok[T] | Err[E]
 
 ### Une signature honnête
 
-Les types du domaine et la version à `Either` du catalogue (le bloc 7 garde la version à exception) :
+Les types du domaine et la version à `Either` du catalogue (le bloc 8 garde la version à exception) :
 
 ```python
 Isbn = NewType("Isbn", str)
@@ -519,7 +520,7 @@ et enchaîne `chercher_prix` est refusée : `Err[LivreInconnu]` n'est pas assign
 ### Enchaîner sans `if` ni `try`
 
 Une saisie d'ISBN traverse quatre étapes : lire l'ISBN, chercher le prix, arrondir au centime, refuser un prix supérieur à 100.
-Version à exceptions, avec le `Catalogue` du bloc 7 (il lève `LivreInconnuError`) et deux nouvelles exceptions,
+Version à exceptions, avec le `Catalogue` du bloc 8 (il lève `LivreInconnuError`) et deux nouvelles exceptions,
 `IsbnInvalideError` et `PrixTropEleveError` :
 
 ```python
@@ -588,7 +589,7 @@ def total_du_panier(
 
 ### À la frontière
 
-Une seule fonction décide ce qui arrive à l'utilisateur. L'adaptateur d'entrée (bloc 11) lit le résultat avec `match`
+Une seule fonction décide ce qui arrive à l'utilisateur. L'adaptateur d'entrée (bloc 12) lit le résultat avec `match`
 et traduit chaque erreur en réponse. Un second `match` sur `ErreurPanier` garde la vérification d'exhaustivité de `pyright` :
 
 ```python
@@ -620,7 +621,7 @@ et répond par un message générique.
 3. Plusieurs étapes à enchaîner, des erreurs variées : `Either` avec `and_then`.
 4. Une valeur que le métier interdit : un type qui la refuse à la construction. La page
    [Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/) (Xtrem TDD) crée un `NonZeroDouble`
-   pour que la division par zéro ne puisse plus s'écrire. Pour bookai : un `Prix` positif (exercice 2).
+   pour que la division par zéro ne puisse plus s'écrire. Pour bookai : un `Prix` positif (exercice 2, corrigé au bloc 4).
    La même page propose aussi de passer des rappels (`onSuccess`, `onError`), à manier avec prudence.
 
 Le coût : un vocabulaire à partager dans l'équipe, des `lambda` plus nombreuses. En production, la bibliothèque
@@ -634,11 +635,374 @@ Les extraits de ce bloc ont été exécutés : `ruff`, `pyright` en mode strict 
 1. Introduisez `Isbn` dans `Book.isbn()` et dans `prix_du_livre`. Lancez `pyright`. Combien d'appels cassent-ils ?
    Corrigez-les. Les tests existants passent-ils sans modification ?
 2. Écrivez un type `Prix` qui rend un prix négatif impossible à représenter. Que renvoie sa fabrique pour une valeur invalide :
-   une exception ou un résultat ? Argumentez.
+   une exception ou un résultat ? Argumentez. Le bloc 4 en donne une version.
 3. Ajoutez l'erreur `LivreIndisponible` à `ErreurPanier`. Quels `match` `pyright` signale-t-il ?
 4. Réécrivez `total_du_panier` avec une boucle `for` au lieu de `reduce`. Comparez la lecture et le comportement à la première erreur.
 
-## 4 - Cohésion (25 min)
+## 4 - Typage fort et smells
+
+Le bloc 2 a dressé la liste des smells et le bloc 3 a traité celui des exceptions. Ce bloc élargit : plusieurs familles de smells
+disparaissent quand le type en dit plus. La vérification passe du lecteur et des tests à `pyright`.
+
+« Typage fort » désigne ici des types précis, vérifiés par `pyright` en mode strict. Python refuse déjà `"1" + 1` à l'exécution,
+mais il ignore les annotations. Sans `pyright` dans la CI, un type reste un commentaire.
+
+Les blocs 5 à 11 gardent les `str` et les `Decimal` d'origine, pour que chaque extrait reste lisible.
+L'exercice final peut introduire les types de ce bloc.
+
+### Objectifs
+
+- relier des smells du catalogue à une technique de typage ;
+- remplacer une primitive par un type du domaine (`NewType`, objet-valeur) ;
+- écrire des états qui s'excluent sous forme d'union ;
+- garder la vérification d'exhaustivité d'un `match` ;
+- reconnaître les smells que le typage ne règle pas.
+
+### Le principe : réduire l'ensemble des valeurs possibles
+
+Un type désigne un ensemble de valeurs. `str` en contient une infinité : des ISBN, des emails, des noms, du texte quelconque.
+Le métier en accepte beaucoup moins. Les smells de ce bloc viennent de cet écart.
+L'article [Primitive Obsession](https://dev.to/mcsee/code-smell-122-primitive-obsession-4a55) (n° 122) le résume :
+un email est un sous-ensemble des chaînes, un âge valide un sous-ensemble des réels, un port un sous-ensemble des entiers.
+
+Deux formules guident le bloc :
+
+- « Make illegal states unrepresentable » (Yaron Minsky) : écrire les types de sorte qu'un état interdit ne puisse pas s'écrire.
+- [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/) (Alexis King) :
+  transformer une donnée brute en type précis une seule fois, à l'entrée, puis faire circuler ce type.
+
+### Carte : smell, type, refactoring
+
+| Smell | Dans bookai | Ce que le type exprime | Refactoring |
+|-------|-------------|------------------------|-------------|
+| [Primitive Obsession](https://dev.to/mcsee/code-smell-122-primitive-obsession-4a55) (122), [String Validations](https://dev.to/mcsee/code-smell-121-string-validations-38ph) (121), [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) (15) | `Book("Dune", "111", 1965, "Herbert")` et `ajouter_livre("444", Decimal("-5"))` passent `pyright` | un type par concept : `NewType`, objet-valeur | [Replace Primitive with Object](https://refactoring.com/catalog/replacePrimitiveWithObject.html) |
+| [Boolean Variables](https://dev.to/mcsee/code-smell-07-boolean-variables-3koj) (7), [State as Properties](https://dev.to/mcsee/code-smell-35-state-as-properties-4kbn) (35) | `_is_available` et `_borrowed_books` disent la même chose deux fois | une union d'états | [Replace Type Code with Subclasses](https://refactoring.com/catalog/replaceTypeCodeWithSubclasses.html) |
+| [Exceptions for Expected Cases](https://dev.to/mcsee/code-smell-73-exceptions-for-expected-cases-504c) (73), [Null](https://dev.to/mcsee/code-smell-12-null-la4) (12), [Return Codes](https://dev.to/mcsee/code-smell-72-return-codes-19p7) (72) | `prix_du_livre` lève une exception | `Maybe`, union nommée, `Either` (bloc 3) | [Introduce Special Case](https://refactoring.com/catalog/introduceSpecialCase.html) pour le `None` |
+| [Mutable Getters](https://dev.to/mcsee/code-smell-256-mutable-getters-1e4e) (256), [Setters](https://dev.to/mcsee/code-smell-28-setters-2hih) (28) | `borrowed_books()` rend la liste interne | `Sequence`, `tuple`, `frozen=True` | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html) |
+| [Switch/case/elseif](https://dev.to/mcsee/code-smell-36-switch-case-elseif-else-if-statements-h6c) (36), [Switches With Defaults](https://dev.to/mcsee/code-smell-110-switches-with-defaults-1ibb) (110), [Instance Type Checking](https://dev.to/mcsee/code-smell-23-instance-type-checking-1i90) (23) | la traduction d'une erreur en code HTTP | union fermée et `match` exhaustif | [Replace Conditional with Polymorphism](https://refactoring.com/catalog/replaceConditionalWithPolymorphism.html), variante par les données |
+
+### 1. Primitive Obsession : un type par concept qui compte
+
+Le code de départ accepte ces appels, et `pyright` strict ne dit rien :
+
+```python
+livre = Book("Dune", "111", 1965, "Herbert")   # titre, auteur et ISBN sont tous des str
+ajouter_livre("444", Decimal("-5"))            # un prix négatif
+ajouter_livre(alice.email(), Decimal(1))       # un email pris pour un ISBN
+```
+
+Le premier appel range « Herbert » dans l'ISBN. Le deuxième écrit un prix négatif dans le catalogue : `prix_du_livre("444")` rend `-5`.
+
+#### Premier cran : `NewType`
+
+Le bloc 3 a introduit `Isbn`. On ajoute `MemberId` pour l'identifiant du membre :
+
+```python
+Isbn = NewType("Isbn", str)
+MemberId = NewType("MemberId", str)
+```
+
+Avec `Book.__init__(..., isbn: Isbn)`, la première ligne est refusée :
+
+```text
+error: Argument of type "Literal['Herbert']" cannot be assigned to parameter "isbn" of type "Isbn"
+```
+
+`pyright` refuse aussi `prix_du_livre(alice.member_id())` : un `MemberId` n'est pas un `Isbn`.
+`NewType` distingue des valeurs de même représentation. Il ne contrôle pas leur contenu : `Isbn("abc")` passe.
+Le titre et l'auteur restent des `str`, et les intervertir passe toujours. Un type par concept qui compte, pas un par champ.
+
+#### Second cran : l'objet-valeur qui refuse sa valeur
+
+Un prix négatif est un état interdit. Un objet-valeur le rend impossible à construire :
+
+```python
+@dataclass(frozen=True)
+class Prix:
+    """Un montant en euros, fini et positif ou nul."""
+
+    montant: Decimal
+
+    def __post_init__(self) -> None:
+        if not self.montant.is_finite() or self.montant < 0:
+            raise ValueError(f"prix invalide : {self.montant}")
+
+    def plus(self, autre: "Prix") -> "Prix":
+        return Prix(self.montant + autre.montant)
+```
+
+`ajouter_livre(isbn: Isbn, prix: Prix)` ne reçoit plus que des prix valides :
+
+```text
+error: Argument of type "Decimal" cannot be assigned to parameter "prix" of type "Prix"
+```
+
+Le constructeur est la seule porte. Après lui, aucune fonction n'a à revérifier. Le test « un prix négatif est refusé » s'écrit
+une fois, sur `Prix`, au lieu d'une fois par fonction qui reçoit un prix. `pyright` ne lit pas les valeurs :
+`Prix(Decimal("-5"))` passe `pyright` et lève `ValueError` à l'exécution.
+
+Deux portes d'entrée, selon la nature de l'échec (tableau du bloc 3) :
+
+```python
+@dataclass(frozen=True)
+class PrixInvalide:
+    saisie: str
+
+
+def lire_prix(saisie: str) -> Resultat[Prix, PrixInvalide]:
+    try:
+        return Ok(Prix(Decimal(saisie)))
+    except (InvalidOperation, ValueError):
+        return Err(PrixInvalide(saisie))
+```
+
+- Le code construit `Prix(Decimal("-5"))` : c'est un bogue du programme, le constructeur lève.
+- Une personne saisit `-5` : c'est un cas attendu, `lire_prix` rend `Err(PrixInvalide("-5"))`.
+
+Le `try` reste à la frontière, où une bibliothèque lève. Il convertit l'exception en erreur typée, et la suite du traitement ne voit que le type.
+
+#### Le test de mutation et la valeur limite
+
+Dans `Prix`, le mutant `< 0` devenu `<= 0` survit tant qu'aucun test ne construit un prix nul. Le test `Prix(Decimal(0))` le tue :
+un survivant désigne un test manquant (bloc 1).
+
+### 2. États qui s'excluent : une union plutôt qu'un booléen
+
+`Book._is_available` et `LibraryMember._borrowed_books` portent la même information à deux endroits.
+Rien ne les garde d'accord :
+
+```python
+alice.borrow_book(livre)
+bob.borrow_book(livre)              # le même livre, emprunté deux fois : aucune erreur
+bob.borrowed_books().append(livre)  # saute book.borrow() : is_available() reste True
+```
+
+Après les deux premières lignes, `livre.is_available()` vaut `False`, et le livre figure dans la liste d'Alice et dans celle de Bob.
+Les articles [Boolean Variables](https://dev.to/mcsee/code-smell-07-boolean-variables-3koj) (n° 7) et
+[State as Properties](https://dev.to/mcsee/code-smell-35-state-as-properties-4kbn) (n° 35) décrivent ce défaut.
+
+Pour savoir qui détient le livre, on ajoute une donnée à l'un des états. Une union de petites classes l'écrit :
+
+```python
+@dataclass(frozen=True)
+class Disponible:
+    pass
+
+
+@dataclass(frozen=True)
+class Emprunte:
+    par: MemberId
+
+
+type Statut = Disponible | Emprunte
+
+
+@dataclass(frozen=True)
+class DejaEmprunte:
+    isbn: Isbn
+    par: MemberId
+```
+
+```python
+class Book:
+    def __init__(self, title: str, author: str, year: int, isbn: Isbn) -> None:
+        ...
+        self._statut: Statut = Disponible()
+
+    def emprunter(self, par: MemberId) -> Resultat[Emprunte, DejaEmprunte]:
+        match self._statut:
+            case Emprunte(detenteur):
+                return Err(DejaEmprunte(self._isbn, detenteur))
+            case Disponible():
+                emprunt = Emprunte(par)
+                self._statut = emprunt
+                return Ok(emprunt)
+```
+
+```python
+class LibraryMember:
+    def borrow_book(self, book: Book) -> Resultat[Emprunte, DejaEmprunte]:
+        resultat = book.emprunter(self._member_id)
+        if isinstance(resultat, Ok):
+            self._borrowed_books.append(book)
+        return resultat
+```
+
+Le livre ne peut plus être « disponible et détenu par Bob » : cet état n'a pas de représentation. Le double emprunt rend `Err(DejaEmprunte(...))`.
+L'exhaustivité du `match` joue comme au bloc 3 : un troisième état (`Reserve`) désigne tous les `match` à compléter.
+
+Ce pas change le comportement : le double emprunt, accepté en silence jusque-là, devient une erreur. Un refactoring pur garde le comportement (bloc 2).
+Ici, écrivez d'abord le test qui échoue (« le second membre ne peut pas emprunter le même livre »), puis changez le code.
+
+Deux repères pour choisir la forme :
+
+| États | Forme |
+|-------|-------|
+| sans donnée, fixes (`DISPONIBLE`, `EMPRUNTE`) | `Enum` |
+| avec des données propres à chaque état (`Emprunte.par`) | union de classes immuables |
+
+Le résultat de `borrow_book` peut être ignoré par l'appelant, et `pyright` strict ne le dit pas. La règle `reportUnusedCallResult`
+(désactivée par défaut) le signale : `Result of call expression is of type "Resultat[Emprunte, DejaEmprunte]" and is not used`.
+Activez-la quand vos fonctions rendent des erreurs typées.
+
+### 3. Les cas d'échec deviennent des types
+
+Les exceptions pour des cas attendus, le `None` qui cache un échec et les codes de retour disent la même chose hors du type : « cet appel peut échouer ».
+Le bloc 3 a montré trois formes qui l'écrivent dans la signature. Elles servent d'autres smells de la carte :
+
+| Smell | Forme du bloc 3 |
+|-------|-----------------|
+| un `None` rendu pour deux raisons différentes ([Null](https://dev.to/mcsee/code-smell-12-null-la4)) | union nommée : une variante par raison |
+| une exception pour un cas attendu | `Either` : `Resultat[T, E]` |
+| un code de retour à tester à la main ([Return Codes](https://dev.to/mcsee/code-smell-72-return-codes-19p7)) | `Either`, avec `and_then` pour enchaîner |
+
+Le catalogue de Fowler connaît deux gestes sur ce sujet :
+[Replace Error Code with Exception](https://refactoring.com/catalog/replaceErrorCodeWithException.html) et
+[Replace Exception with Precheck](https://refactoring.com/catalog/replaceExceptionWithPrecheck.html).
+Le type de retour est une troisième voie, que `pyright` vérifie.
+
+### 4. Collections et mutabilité : la lecture seule dans le type
+
+`borrowed_books()` rend la liste interne. Le tableau de chasse du bloc 2 a relevé le défaut.
+Le type de retour dit déjà quelque chose :
+
+```python
+def borrowed_books(self) -> Sequence[Book]:
+    return tuple(self._borrowed_books)
+```
+
+```text
+error: Cannot access attribute "append" for class "Sequence[Book]"
+```
+
+Deux protections s'additionnent. `Sequence` retire `append` du type, ce que `pyright` vérifie. Le `tuple` fournit une copie,
+la solution de [Mutable Getters](https://dev.to/mcsee/code-smell-256-mutable-getters-1e4e) (n° 256), qui protège aussi à l'exécution.
+Un `Sequence` qui masquerait la vraie liste laisserait passer un `cast` ou un appel venu d'un code non typé.
+
+Une comparaison `member.borrowed_books() == [livre]` échoue contre un tuple : écrivez `== (livre,)`.
+
+Les mêmes outils protègent les valeurs :
+
+| Besoin | Outil | Ce que `pyright` dit |
+|--------|-------|----------------------|
+| objet-valeur qui ne change plus | `@dataclass(frozen=True)` | `Attribute "montant" is read-only` |
+| constante | `PRIX_MAX: Final = Decimal(100)` | `"PRIX_MAX" is declared as Final and cannot be reassigned` |
+| séquence en lecture seule | `Sequence[T]`, `tuple[T, ...]` | l'attribut `append` n'existe pas |
+
+### 5. Valider à la frontière : « parse, don't validate »
+
+Une fonction qui vérifie et ne retient rien perd l'information :
+
+```python
+def verifier_isbn(saisie: str) -> None:       # lève si la saisie est invalide
+    ...
+
+catalogue.prix_du_livre(saisie)               # la fonction suivante reçoit toujours un str
+```
+
+Chaque fonction en aval revérifie ou fait confiance, et le type ne dit pas laquelle. L'article
+[String Validations](https://dev.to/mcsee/code-smell-121-string-validations-38ph) (n° 121) pose la question : si vous validez une chaîne,
+quel objet du domaine manque ?
+
+La version qui transforme rend la preuve sous forme de type :
+
+```python
+def lire_isbn(saisie: str) -> Resultat[Isbn, IsbnInvalide]: ...   # bloc 3
+
+def chercher_prix(self, isbn: Isbn) -> Resultat[Decimal, LivreInconnu]: ...
+```
+
+`chercher_prix` n'accepte plus un `str` brut. La frontière est l'endroit où une donnée brute entre : saisie, ligne SQLite, JSON, message.
+Au-delà, seuls circulent des types du domaine.
+
+Une réserve : `NewType` n'empêche pas `Isbn("abc")`. Une convention (seul `lire_isbn` construit un `Isbn`) tient la règle.
+Un objet-valeur avec contrôle dans `__post_init__` (comme `Prix`) l'impose.
+
+### 6. `match` exhaustif : ne pas le désarmer
+
+Un `match` sur une union fermée remplace une chaîne de `if` sur des codes. `pyright` vérifie qu'aucune variante n'est oubliée,
+tant que le `match` ne contient pas de cas par défaut :
+
+```python
+def code_avec_defaut(erreur: ErreurPanier) -> int:
+    match erreur:
+        case IsbnInvalide():
+            return 400
+        case LivreInconnu():
+            return 404
+        case _:
+            return 500
+```
+
+Ajoutez une quatrième erreur (`LivreIndisponible`) à `ErreurPanier` : `pyright` ne dit rien. `PrixTropEleve` et la nouvelle erreur tombent
+dans le `case _` et reçoivent 500. L'article [Switches With Defaults](https://dev.to/mcsee/code-smell-110-switches-with-defaults-1ibb)
+(n° 110) décrit ce piège.
+
+`assert_never` garde la vérification et un cas par défaut à l'exécution :
+
+```python
+def code_garde(erreur: ErreurPanier) -> int:
+    match erreur:
+        case IsbnInvalide():
+            return 400
+        case LivreInconnu():
+            return 404
+        case PrixTropEleve():
+            return 422
+        case _:
+            assert_never(erreur)
+```
+
+```text
+error: Argument of type "LivreIndisponible" cannot be assigned to parameter "arg" of type "Never"
+```
+
+L'union fermée et le `match` rangent le comportement par opération : ajouter une opération est simple, et ajouter une variante désigne
+les `match` à compléter. Le polymorphisme le range par variante : ajouter une variante est simple, ajouter une opération touche toutes les classes.
+Choisissez selon ce qui change le plus souvent.
+
+### 7. Autres pistes
+
+Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai ou sur un dépôt de l'exercice de revue de code.
+
+| Smell | Piste de typage |
+|-------|-----------------|
+| [Boolean APIs](https://dev.to/mcsee/code-smell-270-boolean-apis-3ddn) (270), [Flag Variables](https://dev.to/mcsee/code-smell-62-flag-variables-1a9p) (62) : un paramètre `bool` qui change le sens de l'appel | un `Enum` ou deux fonctions ([Remove Flag Argument](https://refactoring.com/catalog/removeFlagArgument.html)) |
+| [Too Many Arguments](https://dev.to/mcsee/code-smell-10-too-many-arguments-4o67) (10), paramètres qui voyagent ensemble | une classe immuable en paramètre, avec `kw_only=True` ([Introduce Parameter Object](https://refactoring.com/catalog/introduceParameterObject.html)) |
+| une ligne SQL lue par position (`ligne[0]` dans `prix_du_livre`, où `fetchone()` rend `Any`) | un `NamedTuple` ou une dataclass dans l'adaptateur ([Encapsulate Record](https://refactoring.com/catalog/encapsulateRecord.html)) |
+| [Constants and Magic Numbers](https://dev.to/mcsee/code-smell-02-constants-and-magic-numbers-obb) (2), [Constants as Numbers](https://dev.to/mcsee/code-smell-249-constants-as-numbers-568) (249) | `Enum`, `Literal`, `Final` ([Replace Magic Literal](https://refactoring.com/catalog/replaceMagicLiteral.html)) |
+| un ordre d'appels à respecter (valider avant de payer) | un type par étape : `valider(panier) -> PanierValide`, `payer(panier: PanierValide)` |
+| des grandeurs de même représentation (euros et jours, montants de devises différentes) | `NewType` ou objet-valeur par grandeur |
+| une chaîne d'`isinstance` ([Instance Type Checking](https://dev.to/mcsee/code-smell-23-instance-type-checking-1i90), n° 23) | union fermée et `match`, ou polymorphisme |
+
+### 8. Ce que le typage ne règle pas
+
+- Les smells de structure : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), méthode trop longue, code dupliqué, envie de fonctionnalité.
+  Leurs remèdes sont des refactorings de structure (blocs 5 et suivants).
+- Ce qui n'est pas annoté. `Any` (le `fetchone()` de SQLite), `cast` et `# type: ignore` coupent la chaîne de vérification.
+- Les valeurs. `pyright` vérifie des types ; le constructeur et les tests vérifient les valeurs. La suite de tests et le test de mutation restent nécessaires :
+  un type écrit une fois ce que dix tests répétaient, et il ne dit rien du calcul de la taxe.
+- Le coût. Chaque type ajoute un nom, une conversion, une ligne de plus dans les tests. Créez un type quand une règle s'applique à la valeur
+  (prix positif, ISBN valide), quand deux valeurs de même représentation se confondent (ISBN et email), ou quand la valeur traverse plusieurs couches.
+
+### Exercices
+
+1. Ajoutez `Isbn`, `MemberId` et `Prix` à `feat/prix-sqlite`. Combien d'appels `pyright` signale-t-il ? Lesquels l'exécution ne verrait pas ?
+2. Écrivez `Prix` et ses tests. Quel mutant survit sans le test du prix nul ? Vérifiez avec `mutmut`.
+3. Écrivez le test du double emprunt, constatez son échec, puis remplacez `_is_available` par l'union `Disponible | Emprunte`.
+   Quels appelants `pyright` désigne-t-il ?
+4. Ajoutez `LivreIndisponible` à `ErreurPanier`. Comparez `code_avec_defaut` et `code_garde` : lequel `pyright` signale-t-il ?
+5. Choisissez trois smells de la carte. Cherchez-les dans deux dépôts de l'[exercice de revue de code](exercice-revue-de-code-architectures.md).
+   Pour chacun, dites si un type le corrige ou si la correction relève de la structure.
+
+### Ressources du bloc
+
+- Série [Code Smell](https://dev.to/mcsee/series/9470), Maxi Contieri : les articles 2, 7, 10, 12, 15, 23, 28, 35, 36, 62, 72, 73, 110, 121, 122, 249, 256 et 270 sont liés dans le texte.
+- [Catalog of Refactorings](https://refactoring.com/catalog/), Martin Fowler.
+- [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/), Alexis King.
+- [Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/), Xtrem TDD : le `NonZeroDouble`, un type qui refuse la valeur.
+
+## 5 - Cohésion (25 min)
 
 ### Objectifs
 
@@ -694,13 +1058,13 @@ class CalculateurDePrix:
 ```
 
 `LibraryMember` perd `calculator()` et `prix_avec_remise()`. Il garde l'identité et les emprunts.
-Le paramètre `catalogue` du constructeur prépare le bloc 6.
+Le paramètre `catalogue` du constructeur prépare le bloc 7.
 
 ### Exercice
 
 Faites le même tableau pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
 
-## 5 - Dépendances (20 min)
+## 6 - Dépendances (20 min)
 
 ### Objectifs
 
@@ -739,7 +1103,7 @@ La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annex
 Dessinez le graphe d'imports du paquet `bookai` avec `python -c "import bookai"` ou à la main.
 Quel module est le plus dépendu (couplage entrant) ? Lequel dépend du plus grand nombre de modules (couplage sortant) ?
 
-## 6 - Injection de dépendances, Factory, Singleton (45 min)
+## 7 - Injection de dépendances, Factory, Singleton (45 min)
 
 ### Objectifs
 
@@ -848,7 +1212,7 @@ flowchart LR
 2. Relancez `mutmut run`. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 
-## 7 - Abstractions (15 min)
+## 8 - Abstractions (15 min)
 
 ### Objectifs
 
@@ -893,7 +1257,7 @@ C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'ada
 
 La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
 Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 3 a montré comment l'écrire dans la signature ;
-le code des blocs 6 à 10 garde l'exception, documentée et testée. Le test de contrat du bloc 9 le fixe pour toutes les implémentations.
+le code des blocs 7 à 11 garde l'exception, documentée et testée. Le test de contrat du bloc 10 le fixe pour toutes les implémentations.
 
 ### Quand ne pas abstraire
 
@@ -910,7 +1274,7 @@ Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règ
 Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
 Faut-il le créer maintenant ? Appliquez les trois règles.
 
-## 8 - Découplage (15 min)
+## 9 - Découplage (15 min)
 
 ### Objectifs
 
@@ -928,11 +1292,11 @@ Faut-il le créer maintenant ? Appliquez les trois règles.
 | Abstrait | un module appelle une interface |
 | Message | un module publie un événement, un autre le reçoit |
 
-Le refactoring du bloc 6 fait passer `calculator()` du niveau **global** au niveau **abstrait**.
+Le refactoring du bloc 7 fait passer `calculator()` du niveau **global** au niveau **abstrait**.
 
 ### Trois leviers
 
-1. **Dépendre d'une abstraction** (bloc 7) : on change l'implémentation sans toucher au client.
+1. **Dépendre d'une abstraction** (bloc 8) : on change l'implémentation sans toucher au client.
 2. **Passer les données en paramètre** : `total(livres)` reçoit la liste au lieu de lire `self._borrowed_books`.
    Le calculateur ne connaît plus `LibraryMember`.
 3. **Publier un événement** quand plusieurs réactions sont possibles. Exemple : après un emprunt, facturer et avertir.
@@ -954,7 +1318,7 @@ Un module doit dépendre de modules plus stables que lui. `Catalogue` (une méth
 
 Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sqlite3` ? Qu'est-ce qui dépend de `catalogue.py` ?
 
-## 9 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (35 min)
+## 10 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (35 min)
 
 ### Objectifs
 
@@ -1122,7 +1486,7 @@ Règle pratique :
 2. Cassez volontairement `CatalogueEnMemoire` (il renvoie `Decimal(0)` pour un ISBN inconnu). Quels tests de contrat échouent ?
 3. Remplacez le mock du bloc par un stub. Que perdez-vous ? Qu'y gagnez-vous ?
 
-## 10 - Tests unitaires, sociaux et d'intégration (35 min)
+## 11 - Tests unitaires, sociaux et d'intégration (35 min)
 
 ### Objectifs
 
@@ -1215,7 +1579,7 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 2. Parmi les 13 survivants de `composition.py` et de `catalogue.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
 3. Réécrivez un test social en test solitaire. Que gagne-t-on ? Que perd-on ?
 
-## 11 - Architecture hexagonale et VSA (40 min)
+## 12 - Architecture hexagonale et VSA (40 min)
 
 ### Objectifs
 
@@ -1225,7 +1589,7 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 
 ### L'hexagone, déjà là
 
-Le refactoring des blocs 6 à 9 a produit les éléments de l'architecture hexagonale (ports et adaptateurs).
+Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexagonale (ports et adaptateurs).
 
 | Élément hexagonal | Dans bookai |
 |-------------------|-------------|
@@ -1329,14 +1693,16 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 5. Une signature qui peut lever une exception sans le dire ment. Un cas attendu s'écrit dans le type de retour (union, `Maybe`, `Either`),
    un invariant cassé reste une exception, une erreur attrapée puis ignorée est à éviter.
 6. `map`, `and_then`, `filter` et `reduce` enchaînent les étapes d'un traitement. La première erreur traverse les étapes suivantes sans les exécuter.
-7. La cohésion se lit dans le tableau méthode / attribut.
-8. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
-9. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
-10. Une abstraction décrit le besoin du client. L'interface appartient au client.
-11. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
-12. Un test de contrat garde le fake honnête.
-13. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
-14. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
+7. Un type précis règle plusieurs smells : la Primitive Obsession (`NewType`, objet-valeur), les états qui se contredisent (union), les listes exposées (`Sequence`, `tuple`).
+   Un `match` sans cas par défaut garde la vérification d'exhaustivité.
+8. La cohésion se lit dans le tableau méthode / attribut.
+9. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
+10. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
+11. Une abstraction décrit le besoin du client. L'interface appartient au client.
+12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
+13. Un test de contrat garde le fake honnête.
+14. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
+15. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
 
 ## Exercice final (hors séance)
 
@@ -1393,4 +1759,4 @@ insère l'ISBN `777`. Au deuxième passage, la connexion globale contient déjà
 Le cours précédent avait contourné le problème : « les tests partagent la même connexion, d'où un ISBN dédié (`777`) ».
 Le test de mutation montre que ce contournement masquait un défaut de conception : **un état global rend les tests non répétables**.
 
-Les blocs 5 à 9 corrigent ce défaut. Au bloc 10, on relance mutmut.
+Les blocs 7 à 11 corrigent ce défaut. Au bloc 11, on relance mutmut.
