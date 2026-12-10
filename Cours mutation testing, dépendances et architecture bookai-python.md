@@ -1019,10 +1019,14 @@ Lecture : [God Objects](https://dev.to/mcsee/code-smell-14-god-objects-5185), n�
 
 ### Un test simple : qui utilise quelle donnée ?
 
-Prenez `LibraryMember` sur `feat/prix-sqlite`. Construisez le tableau méthode / attribut :
+Prenez `LibraryMember` sur `feat/prix-sqlite`. Le test se fait en deux tableaux : ce que chaque méthode lit dans la classe,
+puis ce qu'elle tire de l'extérieur.
+
+**Tableau 1 : les attributs de la classe**
 
 | Méthode | `_member_id` | `_name` | `_email` | `_borrowed_books` |
 |---------|:------------:|:-------:|:--------:|:-----------------:|
+| `__init__()` | x | x | x | x |
 | `member_id()` | x | | | |
 | `name()` | | x | | |
 | `email()` | | | x | |
@@ -1032,12 +1036,36 @@ Prenez `LibraryMember` sur `feat/prix-sqlite`. Construisez le tableau méthode /
 | `calculator()` | | | | x |
 | `prix_avec_remise()` | | | | x |
 
-`calculator()` et `prix_avec_remise()` n'utilisent que la liste d'emprunts. Elles n'utilisent ni l'identité ni les coordonnées du membre.
-De plus, `calculator()` dépend du catalogue, du `Decimal`, de l'arrondi et de la taxe. Ce sont des règles de tarification.
-Une évolution de la tarification oblige à modifier la classe qui décrit un membre. Deux raisons de changer vivent dans une classe.
+**Tableau 2 : ce que la classe tire de l'extérieur**
 
-Une incohérence apparaît aussi : `calculator()` lit les prix du catalogue, `prix_avec_remise()` utilise la constante `PRIX_PAR_LIVRE`.
-Deux règles de prix cohabitent sans lien entre elles.
+| Méthode | Collaborateurs appelés | Définitions de module utilisées |
+|---------|------------------------|---------------------------------|
+| `borrow_book()` | `Book.borrow()` | |
+| `return_book()` | `Book.return_book()` | |
+| `calculator()` | `Book.isbn()`, `prix_du_livre()` (qui lit la connexion SQLite globale `_CONNEXION`) | `CENT`, `Decimal`, `ROUND_HALF_UP` |
+| `prix_avec_remise()` | | `NB_LIVRES_SANS_REMISE`, `PRIX_PAR_LIVRE`, `FACTEUR_LIVRE_APRES_REMISE`, `CENT`, `Decimal`, `ROUND_HALF_UP` |
+
+Les autres méthodes (`__init__`, `member_id()`, `name()`, `email()`, `borrowed_books()`) n'appellent rien d'extérieur.
+
+### Lire les deux tableaux
+
+Le tableau 1 seul suggère une classe presque cohésive : cinq des huit méthodes (hors constructeur) lisent `_borrowed_books`.
+Le tableau 2 corrige cette impression.
+
+Parmi les attributs, `calculator()` et `prix_avec_remise()` lisent la liste d'emprunts seule, et `prix_avec_remise()` n'en utilise que la taille.
+Aucune des deux ne lit l'identité ni les coordonnées du membre. Elles dépendent en revanche de beaucoup d'éléments extérieurs :
+`calculator()` du catalogue (donc de la connexion SQLite globale), de l'arrondi et de la taxe ; `prix_avec_remise()` de trois constantes de remise.
+Ce sont des règles de tarification.
+
+Une évolution de la tarification oblige à modifier la classe qui décrit un membre. Deux raisons de changer vivent dans une classe :
+la vie du membre (identité, emprunts) et la tarification.
+
+Le tableau 2 fait apparaître deux autres défauts :
+
+- `calculator()` lit les prix du catalogue, `prix_avec_remise()` utilise la constante `PRIX_PAR_LIVRE`.
+  Deux règles de prix cohabitent sans lien entre elles.
+- `borrow_book()` et `return_book()` appellent `Book` pour changer son état, en plus de modifier la liste.
+  La liste et le livre portent la même information (voir le bloc 4).
 
 ### Extraire la tarification
 
@@ -1062,7 +1090,7 @@ Le paramètre `catalogue` du constructeur prépare le bloc 7.
 
 ### Exercice
 
-Faites le même tableau pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
+Faites les deux tableaux pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
 
 ## 6 - Dépendances (20 min)
 
@@ -1695,7 +1723,7 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 6. `map`, `and_then`, `filter` et `reduce` enchaînent les étapes d'un traitement. La première erreur traverse les étapes suivantes sans les exécuter.
 7. Un type précis règle plusieurs smells : la Primitive Obsession (`NewType`, objet-valeur), les états qui se contredisent (union), les listes exposées (`Sequence`, `tuple`).
    Un `match` sans cas par défaut garde la vérification d'exhaustivité.
-8. La cohésion se lit dans le tableau méthode / attribut.
+8. La cohésion se lit dans deux tableaux : méthode / attribut, puis méthode / dépendances extérieures. Le premier seul peut faire paraître cohésive une classe qui ne l'est pas.
 9. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
 10. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
