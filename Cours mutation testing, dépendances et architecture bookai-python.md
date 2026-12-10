@@ -5,7 +5,8 @@ Ce cours dure 6 heures. Il prolonge le cours
 qui s'est arrêté sur la boucle 3 : `calculator()` lit ses prix dans une base SQLite.
 Le dépôt est [bookai-python](https://github.com/M1-ICE-2026-2027/bookai-python).
 
-Le fil du cours : mesurer la qualité des tests, découvrir qu'un test ne se répète pas à cause d'un état global,
+Le fil du cours : mesurer la qualité des tests, chasser les smells du code de départ,
+découvrir qu'un test ne se répète pas à cause d'un état global,
 puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 
 ## Plan et durées
@@ -14,22 +15,24 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 |---|------|-------|
 | 0 | Ouverture et point de départ | 10 min |
 | 1 | Test de mutation | 45 min |
-| 2 | Typage | 25 min |
-| 3 | Cohésion | 30 min |
+| 2 | Refactoring et chasse aux smells | 35 min |
+| 3 | Typage | 20 min |
+| 4 | Cohésion | 25 min |
 | | Pause | 10 min |
-| 4 | Dépendances | 25 min |
-| 5 | Injection de dépendances, Factory, Singleton | 45 min |
-| 6 | Abstractions | 20 min |
-| 7 | Découplage | 20 min |
+| 5 | Dépendances | 20 min |
+| 6 | Injection de dépendances, Factory, Singleton | 45 min |
+| 7 | Abstractions | 15 min |
+| 8 | Découplage | 15 min |
 | | Pause | 10 min |
-| 8 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 40 min |
-| 9 | Tests unitaires, sociaux et d'intégration | 35 min |
-| 10 | Architecture hexagonale et VSA | 45 min |
+| 9 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers | 35 min |
+| 10 | Tests unitaires, sociaux et d'intégration | 35 min |
+| 11 | Architecture hexagonale et VSA | 40 min |
 | | **Total** | **6 h** |
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
-Les extraits de code des blocs 5 à 9 forment un seul refactoring. Ils ont été exécutés ensemble :
+Les extraits de code des blocs 6 à 10 forment un seul refactoring. Ils ont été exécutés ensemble :
 `ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
+Les extraits du bloc 2 ont été exécutés à part, avec les mêmes outils.
 
 ## 0 - Ouverture et point de départ (10 min)
 
@@ -132,7 +135,217 @@ Il faut les reconnaître et les ignorer, sans viser 100 %.
    (indice : supprimez l'ISBN après le test). Quel inconvénient garde cette solution ?
 3. Changez `ROUND_HALF_UP` en `ROUND_DOWN` dans `calculator()`. Quels tests échouent ? Que dit cela de la suite ?
 
-## 2 - Typage (25 min)
+## 2 - Refactoring et chasse aux smells (35 min)
+
+### Objectifs
+
+- définir refactoring et smell ;
+- chercher des smells dans le code de départ avec deux catalogues ;
+- associer un refactoring à chaque smell trouvé ;
+- trier les usages des exceptions.
+
+### Refactorer sous la protection des tests
+
+Un refactoring change la structure du code et garde son comportement observable. Il avance par petits pas.
+Chaque pas se termine par un lancement des tests.
+
+Le filet de sécurité est la suite de tests, et le bloc 1 mesure sa solidité.
+Avant de refactorer une zone, regardez ses mutants survivants. Un survivant signale un changement de comportement
+que personne ne verrait. Écrivez d'abord le test qui le tue, puis refactorez.
+
+Ressource : [Refactoring: What You Need To Know](https://youtu.be/K7xSsNpeM8I), Emily Bache (Guided Learning Hour).
+
+### Deux catalogues
+
+Un **smell** (« mauvaise odeur ») est un indice dans le code. Il désigne un endroit où regarder
+et laisse le jugement au lecteur. Deux catalogues se lisent ensemble :
+
+| Catalogue | Contenu | Question à laquelle il répond |
+|-----------|---------|-------------------------------|
+| [Code Smell](https://dev.to/mcsee/series/9470), Maxi Contieri | plus de 300 articles numérotés : le problème, la solution, un exemple | qu'est-ce qui sent mauvais ici ? |
+| [Catalog of Refactorings](https://refactoring.com/catalog/), Martin Fowler | une fiche par refactoring, filtrable par étiquette | quel geste appliquer ? |
+
+Le catalogue de Fowler se filtre par étiquette. L'étiquette
+[variables](https://refactoring.com/catalog/?filter=tags-variables) regroupe les gestes sur les variables :
+[Extract Variable](https://refactoring.com/catalog/extractVariable.html),
+[Inline Variable](https://refactoring.com/catalog/inlineVariable.html),
+[Rename Variable](https://refactoring.com/catalog/renameVariable.html),
+[Split Variable](https://refactoring.com/catalog/splitVariable.html),
+[Encapsulate Variable](https://refactoring.com/catalog/encapsulateVariable.html),
+[Replace Derived Variable with Query](https://refactoring.com/catalog/replaceDerivedVariableWithQuery.html).
+
+### Chasse dans le code de départ
+
+Relisez `catalogue.py` et `library_member.py` (bloc 0). Voici ce qu'une première lecture donne :
+
+| Smell | Dans bookai | Refactoring |
+|-------|-------------|-------------|
+| [Global Functions](https://dev.to/mcsee/code-smell-17-global-functions-4b82), [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) | `_CONNEXION` et `prix_du_livre` vivent au niveau du module. Tout appelant dépend de cet état. | injection par le constructeur (bloc 6) |
+| [Comment Abusers](https://dev.to/mcsee/code-smell-05-comment-abusers-2ba5) | le commentaire sur la taxe explique un calcul qui n'a pas de nom | [Extract Function](https://refactoring.com/catalog/extractFunction.html) : `taxe_sur(total)` |
+| nom qui ne dit pas le résultat | `calculator()` rend un total | [Change Function Declaration](https://refactoring.com/catalog/changeFunctionDeclaration.html) |
+| état interne exposé | `borrowed_books()`, `books()` et `members()` rendent la liste interne. L'appelant la modifie sans passer par la classe : `member.borrowed_books().append(livre)` saute `book.borrow()`. | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html) |
+| [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) | `ajouter_livre` accepte un prix négatif | type qui refuse la valeur (section sur les exceptions) |
+| [Exceptions Polluting](https://dev.to/mcsee/code-smell-26-exceptions-polluting-pbn) | `class LivreInconnuError(Exception): pass` : une classe vide, l'ISBN n'existe que dans le message | porter la donnée dans l'exception (section sur les exceptions) |
+
+Cette liste n'est pas exhaustive. Les trois défauts annoncés au bloc 0 (connexion globale, calcul de prix rangé dans `LibraryMember`,
+dépendance directe sur une fonction concrète) sont corrigés aux blocs 4 à 7.
+
+### Les noms et les acronymes
+
+Un nom doit se lire sans glossaire. L'article
+[Le cauchemar des acronymes](https://bestofbusinessanalyst.fr/le-cauchemar-des-acronymes-le-petit-guide-de-survie-pour-une-communication-claire/)
+(Alice Svadchii) décrit le mécanisme : un acronyme simplifie l'échange entre ceux qui partagent son sens
+et exclut les autres. Ceux-ci hochent la tête sans avouer qu'ils ne savent pas. Deux règles pratiques :
+
+1. Demandez ce que chaque lettre signifie, puis ce que l'acronyme désigne exactement. Les réponses divergent souvent.
+2. N'inventez pas d'acronyme. Un terme du domaine partagé par tous (`Isbn`) convient.
+
+Dans le code, les articles
+[Abbreviations](https://dev.to/mcsee/code-smell-33-abbreviations-356o) et
+[UPPERCASE Acronyms](https://dev.to/mcsee/code-smell-277-uppercase-acronyms-3adh)
+de la série Code Smell traitent le même sujet.
+
+Ce cours utilise TDD, TAD, SRP, DI, DIP, ISP et VSA. Pour chacun, écrivez en une phrase ce qu'il désigne,
+sans regarder le cours. L'écart entre vos phrases illustre l'article.
+
+### Le smell des exceptions
+
+#### La signature ment
+
+```python
+def prix_du_livre(isbn: str) -> Decimal: ...
+```
+
+Cette signature promet un `Decimal`. Elle peut aussi lever `LivreInconnuError`, ce qu'aucun outil ne signale à l'appelant.
+Python n'a pas d'exceptions vérifiées. La page
+[Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/) (Xtrem TDD) prend l'exemple
+d'une division et dit que `double -> double -> double` ment sur son contrat, puisque le dénominateur nul n'y figure pas.
+Elle appelle un flux basé sur les exceptions un « goto caché » et vise un code dont les signatures disent tout.
+
+#### Quatre situations à distinguer
+
+| Situation | Exemple dans bookai | Outil |
+|-----------|---------------------|-------|
+| Cas attendu par le métier | une personne saisit un ISBN inconnu dans une recherche | valeur de retour typée |
+| Valeur que le métier interdit | un prix négatif | type qui refuse la valeur |
+| Invariant cassé, panne technique | un livre emprunté absent du catalogue, disque plein | exception, remontée jusqu'à la frontière |
+| Erreur attrapée puis ignorée | `except Exception: return Decimal(0)` | smell : agir (journaliser, relancer) ou ne pas attraper |
+
+Les articles de la série Code Smell qui correspondent :
+[Exceptions for Expected Cases](https://dev.to/mcsee/code-smell-73-exceptions-for-expected-cases-504c) (n° 73,
+« do not use exceptions for flow control »),
+[Exceptions Polluting](https://dev.to/mcsee/code-smell-26-exceptions-polluting-pbn) (n° 26, n'écrire une classe d'exception que si elle
+se comporte différemment),
+[Return Codes](https://dev.to/mcsee/code-smell-72-return-codes-19p7) (n° 72, le pôle opposé),
+[Nested Try/Catch](https://dev.to/mcsee/code-smell-80-nested-try-catch-3o5c) (n° 80),
+[Exception Try Too Broad](https://dev.to/mcsee/code-smell-132-exception-try-too-broad-3f8n) (n° 132),
+[Unthrown Exceptions](https://dev.to/mcsee/code-smell-288-unthrown-exceptions-2c92) (n° 288),
+[Incomplete Error Information](https://dev.to/mcsee/code-smell-244-incomplete-error-information-2bem) (n° 244).
+
+#### Première correction : une exception qui porte sa donnée
+
+```python
+class LivreInconnuError(LookupError):
+    """Un livre emprunté est absent du catalogue : les données sont incohérentes."""
+
+    def __init__(self, isbn: str) -> None:
+        super().__init__(f"livre inconnu : {isbn}")
+        self.isbn = isbn
+```
+
+Le constructeur garde sa signature : le reste du cours ne change pas. Un test lit `info.value.isbn`
+au lieu de chercher du texte dans le message. `LookupError` place l'erreur dans la famille de `KeyError` et `IndexError`.
+
+#### Deuxième correction : écrire l'échec dans la signature
+
+Pour un cas attendu, le résultat devient une valeur. Deux petites classes décrivent les deux issues :
+
+```python
+@dataclass(frozen=True)
+class Trouve:
+    prix: Decimal
+
+
+@dataclass(frozen=True)
+class Inconnu:
+    isbn: str
+
+
+ResultatPrix = Trouve | Inconnu
+
+
+class Catalogue(Protocol):
+    def chercher_prix(self, isbn: str) -> ResultatPrix: ...
+```
+
+Le calculateur traite chaque issue avec `match` :
+
+```python
+def _prix(self, isbn: str) -> Decimal:
+    match self._catalogue.chercher_prix(isbn):
+        case Trouve(prix):
+            return prix
+        case Inconnu(inconnu):
+            raise LivreInconnuError(inconnu)
+```
+
+`pyright` en mode strict vérifie l'exhaustivité. Ajoutez une troisième issue (`Epuise`) à `ResultatPrix` :
+l'erreur `reportMatchNotExhaustive` apparaît à chaque `match` qui l'oublie. Le compilateur désigne tous les endroits à revoir.
+
+Ce code fait un choix métier : pour un livre déjà emprunté, un ISBN absent du catalogue signale des données incohérentes.
+`_prix` transforme alors le résultat en exception. La recherche faite par une personne, elle, garde le résultat :
+un ISBN inconnu y est un cas normal.
+
+#### Ce que l'on évite : l'erreur avalée
+
+```python
+def _prix(self, isbn: str) -> Decimal:
+    try:
+        return self._catalogue.prix_du_livre(isbn)
+    except Exception:
+        return Decimal(0)
+```
+
+Avec un livre inconnu et un livre à 12,50, `total()` rend 12,50. Le livre inconnu est devenu gratuit, sans trace.
+La vidéo [Stop swallowing exceptions](https://youtu.be/YlkY1PBGO3Y) (Amigoscode) traite ce cas.
+
+#### Nuances
+
+- En Python, les exceptions font partie des idiomes du langage (`KeyError`, `StopIteration`, la philosophie « demander pardon plutôt que
+  permission »). La règle réserve l'exception à l'exceptionnel et écrit le reste dans la signature.
+- Une exception brute ne doit pas sortir du système. La page Xtrem TDD la juge désagréable pour l'utilisateur et informative pour un attaquant.
+  L'adaptateur d'entrée (bloc 11) la traduit en réponse claire : « livre inconnu » pour un cas attendu, message générique et journal pour une panne.
+- Les blocs 6 à 10 gardent `prix_du_livre` avec son exception : le seul appelant est `calculator()`, pour des livres déjà empruntés.
+  Si une recherche par saisie arrive, le résultat typé s'impose.
+- Deux autres techniques de la page Xtrem TDD : restreindre l'entrée (un type `NonZeroDouble` rend la division par zéro impossible à écrire)
+  et passer des rappels (`onSuccess`, `onError`), à manier avec prudence pour éviter l'enchaînement de rappels imbriqués.
+
+Les extraits de cette section ont été exécutés : `ruff`, `pyright` en mode strict et `pytest` passent.
+
+### Exercices
+
+1. Choisissez deux lignes du tableau de chasse. Appliquez le refactoring sur `feat/prix-sqlite`, un petit pas à la fois, tests lancés après chaque pas.
+2. Cherchez les `except` dans bookai et dans deux dépôts de l'[exercice de revue de code](exercice-revue-de-code-architectures.md).
+   Classez chacun dans le tableau des quatre situations.
+3. Écrivez un type `Prix` qui rend un prix négatif impossible à représenter. Que renvoie sa fabrique pour une valeur invalide :
+   une exception ou un résultat ? Argumentez.
+4. Écrivez la variante « erreur avalée » ci-dessus, puis lancez `mutmut run` sur la branche des tests de l'IA.
+   Quels mutants survivent dans `_prix` ?
+
+### Ressources du bloc
+
+- Série [Code Smell](https://dev.to/mcsee/series/9470), Maxi Contieri.
+- [Catalog of Refactorings](https://refactoring.com/catalog/?filter=tags-variables), Martin Fowler.
+- [Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/), Xtrem TDD (Les Tontons Crafters).
+- [Why exceptions should be exceptional](https://medium.com/@mohsen_rajabi/why-exceptions-should-be-exceptional-97360856e286), Mohsen Rajabi.
+- [Dysfunctional Programming in Java (5): No Exceptions](https://medium.com/@johnmcclean/dysfunctional-programming-in-java-5-no-exceptions-5f37ac594323), John McClean.
+- [Stop swallowing exceptions](https://youtu.be/YlkY1PBGO3Y), Amigoscode (vidéo).
+- [Refactoring: What You Need To Know](https://youtu.be/K7xSsNpeM8I), Emily Bache (vidéo).
+- [Code Maintainability: How to Make Changes Safer](https://kodus.io/en/enhancing-code-maintainability-guide/), Edvaldo Freitas (Kodus).
+  Le guide recommande d'améliorer la maintenabilité dans les PR ordinaires et de croiser plusieurs signaux (complexité, duplication, couplage, smells, fréquence de changement).
+- [Le cauchemar des acronymes](https://bestofbusinessanalyst.fr/le-cauchemar-des-acronymes-le-petit-guide-de-survie-pour-une-communication-claire/), Alice Svadchii.
+
+## 3 - Typage (20 min)
 
 Le cours précédent a présenté les systèmes de types et le cas `total` dans `calculator()`. Ce bloc utilise le typage
 comme outil de conception.
@@ -152,7 +365,8 @@ def prix_du_livre(isbn: str) -> Decimal: ...
 ```
 
 Cette ligne dit : donnez-moi une chaîne, je rends un `Decimal`. Elle ne dit pas ce qui se passe pour un ISBN inconnu
-(l'exception `LivreInconnuError`). Python n'a pas d'exceptions vérifiées. Le cours revient sur ce point au bloc 6.
+(l'exception `LivreInconnuError`). Python n'a pas d'exceptions vérifiées. Le bloc 2 a traité ce smell : une valeur de retour typée (`Trouve | Inconnu`)
+écrit l'échec dans la signature, et `pyright` vérifie que l'appelant traite chaque issue.
 
 ### Éviter la confusion de valeurs
 
@@ -182,14 +396,14 @@ Python typé a deux manières de dire « cet objet convient » :
 | Structurel | l'objet a les bonnes méthodes | `Protocol` |
 
 Un `Protocol` décrit un comportement attendu. Toute classe qui a les méthodes convient, sans hériter de rien.
-C'est l'outil des blocs 6 et 7.
+C'est l'outil des blocs 7 et 8.
 
 ### Exercice
 
 Introduisez `Isbn` dans `Book.isbn()` et dans `prix_du_livre`. Lancez `pyright`. Combien d'appels cassent-ils ?
 Corrigez-les. Les tests existants passent-ils sans modification ?
 
-## 3 - Cohésion (30 min)
+## 4 - Cohésion (25 min)
 
 ### Objectifs
 
@@ -243,13 +457,13 @@ class CalculateurDePrix:
 ```
 
 `LibraryMember` perd `calculator()` et `prix_avec_remise()`. Il garde l'identité et les emprunts.
-Le paramètre `catalogue` du constructeur prépare le bloc 5.
+Le paramètre `catalogue` du constructeur prépare le bloc 6.
 
 ### Exercice
 
 Faites le même tableau pour `Library`. La classe est-elle cohésive ? Que feriez-vous de `books()` et `members()` ?
 
-## 4 - Dépendances (25 min)
+## 5 - Dépendances (20 min)
 
 ### Objectifs
 
@@ -288,7 +502,7 @@ La dépendance cachée fait échouer mutmut sur `feat/prix-sqlite` (voir l'annex
 Dessinez le graphe d'imports du paquet `bookai` avec `python -c "import bookai"` ou à la main.
 Quel module est le plus dépendu (couplage entrant) ? Lequel dépend du plus grand nombre de modules (couplage sortant) ?
 
-## 5 - Injection de dépendances, Factory, Singleton (45 min)
+## 6 - Injection de dépendances, Factory, Singleton (45 min)
 
 ### Objectifs
 
@@ -394,7 +608,7 @@ flowchart LR
 2. Relancez `mutmut run`. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 
-## 6 - Abstractions (20 min)
+## 7 - Abstractions (15 min)
 
 ### Objectifs
 
@@ -438,7 +652,8 @@ C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'ada
 ### Un contrat qui ne se voit pas
 
 La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
-Le comportement pour un ISBN inconnu fait partie du contrat. Le test de contrat du bloc 8 le fixe pour toutes les implémentations.
+Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 2 a montré deux façons de l'écrire dans la signature ;
+le code des blocs 6 à 10 garde l'exception, documentée et testée. Le test de contrat du bloc 9 le fixe pour toutes les implémentations.
 
 ### Quand ne pas abstraire
 
@@ -455,7 +670,7 @@ Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règ
 Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
 Faut-il le créer maintenant ? Appliquez les trois règles.
 
-## 7 - Découplage (20 min)
+## 8 - Découplage (15 min)
 
 ### Objectifs
 
@@ -473,11 +688,11 @@ Faut-il le créer maintenant ? Appliquez les trois règles.
 | Abstrait | un module appelle une interface |
 | Message | un module publie un événement, un autre le reçoit |
 
-Le refactoring du bloc 5 fait passer `calculator()` du niveau **global** au niveau **abstrait**.
+Le refactoring du bloc 6 fait passer `calculator()` du niveau **global** au niveau **abstrait**.
 
 ### Trois leviers
 
-1. **Dépendre d'une abstraction** (bloc 6) : on change l'implémentation sans toucher au client.
+1. **Dépendre d'une abstraction** (bloc 7) : on change l'implémentation sans toucher au client.
 2. **Passer les données en paramètre** : `total(livres)` reçoit la liste au lieu de lire `self._borrowed_books`.
    Le calculateur ne connaît plus `LibraryMember`.
 3. **Publier un événement** quand plusieurs réactions sont possibles. Exemple : après un emprunt, facturer et avertir.
@@ -497,7 +712,7 @@ Un module doit dépendre de modules plus stables que lui. `Catalogue` (une méth
 
 Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sqlite3` ? Qu'est-ce qui dépend de `catalogue.py` ?
 
-## 8 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (40 min)
+## 9 - Testabilité : bouchons, espions, mocks, fakes, Testcontainers (35 min)
 
 ### Objectifs
 
@@ -663,7 +878,7 @@ Règle pratique :
 2. Cassez volontairement `CatalogueEnMemoire` (il renvoie `Decimal(0)` pour un ISBN inconnu). Quels tests de contrat échouent ?
 3. Remplacez le mock du bloc par un stub. Que perdez-vous ? Qu'y gagnez-vous ?
 
-## 9 - Tests unitaires, sociaux et d'intégration (35 min)
+## 10 - Tests unitaires, sociaux et d'intégration (35 min)
 
 ### Objectifs
 
@@ -756,7 +971,7 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 2. Parmi les 13 survivants de `composition.py` et de `catalogue.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
 3. Réécrivez un test social en test solitaire. Que gagne-t-on ? Que perd-on ?
 
-## 10 - Architecture hexagonale et VSA (45 min)
+## 11 - Architecture hexagonale et VSA (40 min)
 
 ### Objectifs
 
@@ -766,7 +981,7 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 
 ### L'hexagone, déjà là
 
-Le refactoring des blocs 5 à 8 a produit les éléments de l'architecture hexagonale (ports et adaptateurs).
+Le refactoring des blocs 6 à 9 a produit les éléments de l'architecture hexagonale (ports et adaptateurs).
 
 | Élément hexagonal | Dans bookai |
 |-------------------|-------------|
@@ -866,14 +1081,17 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 1. Un test de mutation mesure ce que les assertions vérifient. La couverture de lignes ne le mesure pas.
 2. Un test qui attend l'erreur d'un code faux fige un bogue.
 3. Un état global (Singleton déguisé) rend les tests non répétables. mutmut l'a révélé.
-4. La cohésion se lit dans le tableau méthode / attribut.
-5. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
-6. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
-7. Une abstraction décrit le besoin du client. L'interface appartient au client.
-8. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
-9. Un test de contrat garde le fake honnête.
-10. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
-11. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
+4. Un smell est un indice. Le catalogue de smells dit quoi regarder, le catalogue de refactorings dit quel geste appliquer.
+5. Une signature qui peut lever une exception sans le dire ment. Cas attendu : valeur de retour typée. Invariant cassé : exception.
+   Erreur attrapée puis ignorée : à éviter.
+6. La cohésion se lit dans le tableau méthode / attribut.
+7. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
+8. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
+9. Une abstraction décrit le besoin du client. L'interface appartient au client.
+10. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
+11. Un test de contrat garde le fake honnête.
+12. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
+13. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
 
 ## Exercice final (hors séance)
 
@@ -930,4 +1148,4 @@ insère l'ISBN `777`. Au deuxième passage, la connexion globale contient déjà
 Le cours précédent avait contourné le problème : « les tests partagent la même connexion, d'où un ISBN dédié (`777`) ».
 Le test de mutation montre que ce contournement masquait un défaut de conception : **un état global rend les tests non répétables**.
 
-Les blocs 4 à 8 corrigent ce défaut. Au bloc 9, on relance mutmut.
+Les blocs 5 à 9 corrigent ce défaut. Au bloc 10, on relance mutmut.
