@@ -15,8 +15,8 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 |---|------|-------|
 | 0 | Ouverture et point de départ | 10 min |
 | 1 | Test de mutation | 45 min |
-| 2 | Refactoring et chasse aux smells | 35 min |
-| 3 | Typage | 20 min |
+| 2 | Refactoring et chasse aux smells | 25 min |
+| 3 | Typage | 30 min |
 | 4 | Cohésion | 25 min |
 | | Pause | 10 min |
 | 5 | Dépendances | 20 min |
@@ -32,7 +32,7 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
 Les extraits de code des blocs 6 à 10 forment un seul refactoring. Ils ont été exécutés ensemble :
 `ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
-Les extraits du bloc 2 ont été exécutés à part, avec les mêmes outils.
+Les extraits des blocs 2 et 3 ont été exécutés à part, avec les mêmes outils.
 
 ## 0 - Ouverture et point de départ (10 min)
 
@@ -135,7 +135,7 @@ Il faut les reconnaître et les ignorer, sans viser 100 %.
    (indice : supprimez l'ISBN après le test). Quel inconvénient garde cette solution ?
 3. Changez `ROUND_HALF_UP` en `ROUND_DOWN` dans `calculator()`. Quels tests échouent ? Que dit cela de la suite ?
 
-## 2 - Refactoring et chasse aux smells (35 min)
+## 2 - Refactoring et chasse aux smells (25 min)
 
 ### Objectifs
 
@@ -184,7 +184,7 @@ Relisez `catalogue.py` et `library_member.py` (bloc 0). Voici ce qu'une premièr
 | [Comment Abusers](https://dev.to/mcsee/code-smell-05-comment-abusers-2ba5) | le commentaire sur la taxe explique un calcul qui n'a pas de nom | [Extract Function](https://refactoring.com/catalog/extractFunction.html) : `taxe_sur(total)` |
 | nom qui ne dit pas le résultat | `calculator()` rend un total | [Change Function Declaration](https://refactoring.com/catalog/changeFunctionDeclaration.html) |
 | état interne exposé | `borrowed_books()`, `books()` et `members()` rendent la liste interne. L'appelant la modifie sans passer par la classe : `member.borrowed_books().append(livre)` saute `book.borrow()`. | [Encapsulate Collection](https://refactoring.com/catalog/encapsulateCollection.html) |
-| [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) | `ajouter_livre` accepte un prix négatif | type qui refuse la valeur (section sur les exceptions) |
+| [Missed Preconditions](https://dev.to/mcsee/code-smell-15-missed-preconditions-7c3) | `ajouter_livre` accepte un prix négatif | type qui refuse la valeur (bloc 3) |
 | [Exceptions Polluting](https://dev.to/mcsee/code-smell-26-exceptions-polluting-pbn) | `class LivreInconnuError(Exception): pass` : une classe vide, l'ISBN n'existe que dans le message | porter la donnée dans l'exception (section sur les exceptions) |
 
 Cette liste n'est pas exhaustive. Les trois défauts annoncés au bloc 0 (connexion globale, calcul de prix rangé dans `LibraryMember`,
@@ -226,8 +226,8 @@ Elle appelle un flux basé sur les exceptions un « goto caché » et vise un co
 
 | Situation | Exemple dans bookai | Outil |
 |-----------|---------------------|-------|
-| Cas attendu par le métier | une personne saisit un ISBN inconnu dans une recherche | valeur de retour typée |
-| Valeur que le métier interdit | un prix négatif | type qui refuse la valeur |
+| Cas attendu par le métier | une personne saisit un ISBN inconnu dans une recherche | valeur de retour typée (bloc 3) |
+| Valeur que le métier interdit | un prix négatif | type qui refuse la valeur (bloc 3) |
 | Invariant cassé, panne technique | un livre emprunté absent du catalogue, disque plein | exception, remontée jusqu'à la frontière |
 | Erreur attrapée puis ignorée | `except Exception: return Decimal(0)` | smell : agir (journaliser, relancer) ou ne pas attraper |
 
@@ -256,46 +256,6 @@ class LivreInconnuError(LookupError):
 Le constructeur garde sa signature : le reste du cours ne change pas. Un test lit `info.value.isbn`
 au lieu de chercher du texte dans le message. `LookupError` place l'erreur dans la famille de `KeyError` et `IndexError`.
 
-#### Deuxième correction : écrire l'échec dans la signature
-
-Pour un cas attendu, le résultat devient une valeur. Deux petites classes décrivent les deux issues :
-
-```python
-@dataclass(frozen=True)
-class Trouve:
-    prix: Decimal
-
-
-@dataclass(frozen=True)
-class Inconnu:
-    isbn: str
-
-
-ResultatPrix = Trouve | Inconnu
-
-
-class Catalogue(Protocol):
-    def chercher_prix(self, isbn: str) -> ResultatPrix: ...
-```
-
-Le calculateur traite chaque issue avec `match` :
-
-```python
-def _prix(self, isbn: str) -> Decimal:
-    match self._catalogue.chercher_prix(isbn):
-        case Trouve(prix):
-            return prix
-        case Inconnu(inconnu):
-            raise LivreInconnuError(inconnu)
-```
-
-`pyright` en mode strict vérifie l'exhaustivité. Ajoutez une troisième issue (`Epuise`) à `ResultatPrix` :
-l'erreur `reportMatchNotExhaustive` apparaît à chaque `match` qui l'oublie. Le compilateur désigne tous les endroits à revoir.
-
-Ce code fait un choix métier : pour un livre déjà emprunté, un ISBN absent du catalogue signale des données incohérentes.
-`_prix` transforme alors le résultat en exception. La recherche faite par une personne, elle, garde le résultat :
-un ISBN inconnu y est un cas normal.
-
 #### Ce que l'on évite : l'erreur avalée
 
 ```python
@@ -316,20 +276,16 @@ La vidéo [Stop swallowing exceptions](https://youtu.be/YlkY1PBGO3Y) (Amigoscode
 - Une exception brute ne doit pas sortir du système. La page Xtrem TDD la juge désagréable pour l'utilisateur et informative pour un attaquant.
   L'adaptateur d'entrée (bloc 11) la traduit en réponse claire : « livre inconnu » pour un cas attendu, message générique et journal pour une panne.
 - Les blocs 6 à 10 gardent `prix_du_livre` avec son exception : le seul appelant est `calculator()`, pour des livres déjà empruntés.
-  Si une recherche par saisie arrive, le résultat typé s'impose.
-- Deux autres techniques de la page Xtrem TDD : restreindre l'entrée (un type `NonZeroDouble` rend la division par zéro impossible à écrire)
-  et passer des rappels (`onSuccess`, `onError`), à manier avec prudence pour éviter l'enchaînement de rappels imbriqués.
+  Si une recherche par saisie arrive, le résultat typé du bloc 3 s'impose.
 
-Les extraits de cette section ont été exécutés : `ruff`, `pyright` en mode strict et `pytest` passent.
+Le bloc 3 montre comment le typage écrit les cas attendus dans la signature.
 
 ### Exercices
 
 1. Choisissez deux lignes du tableau de chasse. Appliquez le refactoring sur `feat/prix-sqlite`, un petit pas à la fois, tests lancés après chaque pas.
 2. Cherchez les `except` dans bookai et dans deux dépôts de l'[exercice de revue de code](exercice-revue-de-code-architectures.md).
    Classez chacun dans le tableau des quatre situations.
-3. Écrivez un type `Prix` qui rend un prix négatif impossible à représenter. Que renvoie sa fabrique pour une valeur invalide :
-   une exception ou un résultat ? Argumentez.
-4. Écrivez la variante « erreur avalée » ci-dessus, puis lancez `mutmut run` sur la branche des tests de l'IA.
+3. Écrivez la variante « erreur avalée » ci-dessus, puis lancez `mutmut run` sur la branche des tests de l'IA.
    Quels mutants survivent dans `_prix` ?
 
 ### Ressources du bloc
@@ -347,16 +303,20 @@ Les extraits de cette section ont été exécutés : `ruff`, `pyright` en mode s
 - [Code maintainability: what is it and why is it important](https://blog.jetbrains.com/qodana/2026/05/code-maintainability-what-is-it-and-why-is-it-important/), blog JetBrains Qodana (mai 2026).
 - [Recherche partagée Google AI Mode](https://share.google/aimode/FqEwupTpl3h0TwL2Z), citée en séance.
 
-## 3 - Typage (20 min)
+## 3 - Typage (30 min)
 
 Le cours précédent a présenté les systèmes de types et le cas `total` dans `calculator()`. Ce bloc utilise le typage
-comme outil de conception.
+comme outil de conception, puis comme remède au smell des exceptions vu au bloc 2.
+Les extraits utilisent la syntaxe des génériques de Python 3.12 (`class Ok[T]`, `type Resultat[T, E] = ...`), celle de bookai.
 
 ### Objectifs
 
 - nommer ce qu'un type exprime ;
 - utiliser `NewType` pour distinguer des valeurs de même représentation ;
-- utiliser `Protocol` pour décrire un besoin.
+- utiliser `Protocol` pour décrire un besoin ;
+- distinguer exception et erreur métier ;
+- écrire une erreur métier dans le type de retour : `Maybe`, union nommée, `Either` ;
+- enchaîner les étapes avec `map`, `and_then`, `filter` et `reduce`.
 
 ### Les annotations comme contrat
 
@@ -367,8 +327,8 @@ def prix_du_livre(isbn: str) -> Decimal: ...
 ```
 
 Cette ligne dit : donnez-moi une chaîne, je rends un `Decimal`. Elle ne dit pas ce qui se passe pour un ISBN inconnu
-(l'exception `LivreInconnuError`). Python n'a pas d'exceptions vérifiées. Le bloc 2 a traité ce smell : une valeur de retour typée (`Trouve | Inconnu`)
-écrit l'échec dans la signature, et `pyright` vérifie que l'appelant traite chaque issue.
+(l'exception `LivreInconnuError`). Python n'a pas d'exceptions vérifiées : aucun outil n'oblige l'appelant à y penser.
+Les sections de ce bloc montrent comment le type peut le dire.
 
 ### Éviter la confusion de valeurs
 
@@ -400,10 +360,279 @@ Python typé a deux manières de dire « cet objet convient » :
 Un `Protocol` décrit un comportement attendu. Toute classe qui a les méthodes convient, sans hériter de rien.
 C'est l'outil des blocs 7 et 8.
 
-### Exercice
+### Exception et erreur métier
 
-Introduisez `Isbn` dans `Book.isbn()` et dans `prix_du_livre`. Lancez `pyright`. Combien d'appels cassent-ils ?
-Corrigez-les. Les tests existants passent-ils sans modification ?
+Beaucoup de langages emploient le même mécanisme (`raise`) pour deux situations différentes.
+
+| | Exception | Erreur métier |
+|---|-----------|---------------|
+| Nature | une situation que le code ne sait pas traiter à cet endroit | une issue prévue par le domaine |
+| Fréquence | rare | courante |
+| Exemples dans bookai | base inaccessible, livre emprunté absent du catalogue | ISBN saisi inconnu, prix trop élevé |
+| Qui la traite | la frontière de l'application | l'appelant direct, dans le flux normal |
+| Où elle s'écrit | `raise` | dans le type de retour |
+
+Un critère de tri : l'appelant peut-il agir sur cette issue dans le déroulement normal du traitement ?
+Si oui, c'est une erreur métier. Elle fait partie de ce que la fonction peut répondre, donc du type qu'elle rend.
+Écrite dans le type, l'erreur devient une intention lisible, au lieu d'un `raise` caché dans le corps de la fonction.
+
+### Trois formes pour écrire l'échec dans le type
+
+| Forme | Python | Intention lue dans la signature |
+|-------|--------|---------------------------------|
+| Maybe | `Decimal \| None` | « il y a un prix, ou rien » |
+| Union nommée | `Trouve \| Inconnu` | une variante par issue, avec les mots du domaine |
+| Either (Result) | `Ok[T] \| Err[E]` | « un résultat de type `T`, ou une erreur de type `E` » |
+
+#### Maybe : l'absence
+
+```python
+def prix_ou_rien(isbn: str) -> Decimal | None: ...
+
+prix_ou_rien("111").quantize(CENT)    # pyright : "quantize" is not a known attribute of "None"
+```
+
+`pyright` oblige à traiter le cas `None` avant d'utiliser la valeur. `None` dit qu'il manque quelque chose
+et ne dit pas pourquoi : ISBN inconnu, base vide, livre retiré ?
+
+Un `Maybe` complet (`Some` ou `Nothing`) ajoute les opérations `map` et `and_then` décrites plus bas pour `Either`.
+`X | None` est la forme native de Python.
+
+#### Union nommée : une variante par issue
+
+Deux petites classes décrivent les deux issues, avec les mots du domaine :
+
+```python
+@dataclass(frozen=True)
+class Trouve:
+    prix: Decimal
+
+
+@dataclass(frozen=True)
+class Inconnu:
+    isbn: str
+
+
+ResultatPrix = Trouve | Inconnu
+```
+
+Le catalogue expose `chercher_prix(isbn) -> ResultatPrix`. Le calculateur traite chaque issue avec `match` :
+
+```python
+def _prix(self, isbn: str) -> Decimal:
+    match self._catalogue.chercher_prix(isbn):
+        case Trouve(prix):
+            return prix
+        case Inconnu(inconnu):
+            raise LivreInconnuError(inconnu)
+```
+
+`pyright` en mode strict vérifie l'exhaustivité. Ajoutez une troisième issue (`Epuise`) à `ResultatPrix` :
+l'erreur `reportMatchNotExhaustive` apparaît à chaque `match` qui l'oublie. Le compilateur désigne tous les endroits à revoir.
+
+Ce code fait un choix métier : pour un livre déjà emprunté, un ISBN absent du catalogue signale des données incohérentes.
+`_prix` transforme alors le résultat en exception. La recherche faite par une personne, elle, garde le résultat :
+un ISBN inconnu y est un cas normal.
+
+#### Either : l'échec avec sa raison
+
+`Trouve` joue le rôle d'un `Ok[Decimal]` et `Inconnu` celui d'un `Err[LivreInconnu]`.
+Le type `Either` (aussi appelé `Result`) généralise cette forme : la même paire de classes sert pour toutes les erreurs,
+et elle apporte des opérations pour enchaîner les étapes.
+
+```python
+@dataclass(frozen=True)
+class Ok[T]:
+    valeur: T
+
+    def map[U](self, f: Callable[[T], U]) -> "Ok[U]":
+        return Ok(f(self.valeur))
+
+    def and_then[U, F](self, f: Callable[[T], "Resultat[U, F]"]) -> "Resultat[U, F]":
+        return f(self.valeur)
+
+    def filter[F](self, condition: Callable[[T], bool], erreur: F) -> "Ok[T] | Err[F]":
+        return self if condition(self.valeur) else Err(erreur)
+
+
+@dataclass(frozen=True)
+class Err[E]:
+    erreur: E
+
+    def map(self, f: Callable[[Never], object]) -> "Err[E]":
+        return self
+
+    def and_then(self, f: Callable[[Never], object]) -> "Err[E]":
+        return self
+
+    def filter(self, condition: Callable[[Never], bool], erreur: object) -> "Err[E]":
+        return self
+
+
+type Resultat[T, E] = Ok[T] | Err[E]
+```
+
+- `Ok` porte la valeur, `Err` porte l'erreur. `Resultat[T, E]` est l'union des deux.
+- `map`, `and_then` et `filter` agissent sur `Ok` et laissent `Err` intact : la première erreur traverse les étapes suivantes.
+- Dans `Err`, la fonction reçue a pour paramètre `Never`, le type qui n'a aucune valeur. Cela dit que `Err` n'appelle jamais cette fonction.
+  C'est aussi ce qui permet à `pyright` de typer les `lambda` écrites dans une chaîne.
+
+### Une signature honnête
+
+Les types du domaine et la version à `Either` du catalogue (le bloc 7 garde la version à exception) :
+
+```python
+Isbn = NewType("Isbn", str)
+
+
+@dataclass(frozen=True)
+class IsbnInvalide:
+    saisie: str
+
+
+@dataclass(frozen=True)
+class LivreInconnu:
+    isbn: Isbn
+
+
+@dataclass(frozen=True)
+class PrixTropEleve:
+    maximum: Decimal
+
+
+type ErreurPanier = IsbnInvalide | LivreInconnu | PrixTropEleve
+
+
+class Catalogue(Protocol):
+    def chercher_prix(self, isbn: Isbn) -> Resultat[Decimal, LivreInconnu]: ...
+```
+
+| Version | Signature de `prix_de_la_saisie` | Ce que l'appelant lit |
+|---------|----------------------------------|-----------------------|
+| Exception | `(catalogue, saisie: str) -> Decimal` | un prix |
+| Either | `(catalogue, saisie: str) -> Resultat[Decimal, ErreurPanier]` | un prix, ou l'une des trois erreurs nommées |
+
+Le type liste les erreurs possibles, et `pyright` le vérifie. Une fonction qui déclare `Resultat[Decimal, IsbnInvalide]`
+et enchaîne `chercher_prix` est refusée : `Err[LivreInconnu]` n'est pas assignable. Un `match` qui oublie une erreur est refusé aussi :
+`Unhandled type: "Err[LivreInconnu]"`. Ajouter une quatrième erreur à `ErreurPanier` fait apparaître tous les endroits à revoir.
+
+### Enchaîner sans `if` ni `try`
+
+Une saisie d'ISBN traverse quatre étapes : lire l'ISBN, chercher le prix, arrondir au centime, refuser un prix supérieur à 100.
+Version à exceptions, avec le `Catalogue` du bloc 7 (il lève `LivreInconnuError`) et deux nouvelles exceptions,
+`IsbnInvalideError` et `PrixTropEleveError` :
+
+```python
+def prix_de_la_saisie(catalogue: Catalogue, saisie: str) -> Decimal:
+    texte = saisie.strip()
+    if not texte.isdigit():
+        raise IsbnInvalideError(saisie)
+    prix = catalogue.prix_du_livre(Isbn(texte))  # peut lever LivreInconnuError
+    prix = prix.quantize(CENT, ROUND_HALF_UP)
+    if prix > PRIX_MAX:
+        raise PrixTropEleveError(prix)
+    return prix
+```
+
+Trois exceptions sont possibles, la signature n'en annonce aucune. Version à `Either`, étape par étape :
+
+```python
+def lire_isbn(saisie: str) -> Resultat[Isbn, IsbnInvalide]:
+    texte = saisie.strip()
+    if texte.isdigit():
+        return Ok(Isbn(texte))
+    return Err(IsbnInvalide(saisie))
+
+
+def arrondi_au_centime(prix: Decimal) -> Decimal:
+    return prix.quantize(CENT, ROUND_HALF_UP)
+```
+
+```python
+def prix_de_la_saisie(catalogue: Catalogue, saisie: str) -> Resultat[Decimal, ErreurPanier]:
+    return (
+        lire_isbn(saisie)
+        .and_then(catalogue.chercher_prix)
+        .map(arrondi_au_centime)
+        .filter(lambda prix: prix <= PRIX_MAX, PrixTropEleve(PRIX_MAX))
+    )
+```
+
+La chaîne se lit de haut en bas, sans `if` ni `try`. À chaque étape, une erreur déjà présente traverse la suite sans la déclencher.
+
+| Opération | Rôle | Autres noms |
+|-----------|------|-------------|
+| `map` | transformer la valeur, si elle existe | `fmap`, `select` |
+| `and_then` | enchaîner une étape qui peut elle-même échouer | `flatMap`, `bind`, `andThen` |
+| `filter` | changer la valeur en erreur si une condition échoue | `filter` de `Optional` (Java), `Option` (Scala, Rust) |
+| `reduce` | combiner une liste de résultats en un seul | `fold` |
+
+Un conteneur qui offre `map` et `and_then` s'appelle une **monade**. Le mot aide à chercher de la documentation,
+et il n'est pas nécessaire pour s'en servir.
+
+`reduce` traite un panier entier. Le total s'arrête à la première erreur : les saisies suivantes ne sont pas consultées dans le catalogue.
+
+```python
+def total_du_panier(
+    catalogue: Catalogue, saisies: Sequence[str]
+) -> Resultat[Decimal, ErreurPanier]:
+    def ajouter(
+        total: Resultat[Decimal, ErreurPanier], saisie: str
+    ) -> Resultat[Decimal, ErreurPanier]:
+        return total.and_then(
+            lambda somme: prix_de_la_saisie(catalogue, saisie).map(lambda prix: somme + prix)
+        )
+
+    return reduce(ajouter, saisies, Ok(Decimal(0)))
+```
+
+### À la frontière
+
+Une seule fonction décide ce qui arrive à l'utilisateur. L'adaptateur d'entrée (bloc 11) lit le résultat avec `match`
+et traduit chaque erreur en réponse. Un second `match` sur `ErreurPanier` garde la vérification d'exhaustivité de `pyright` :
+
+```python
+def code_erreur(erreur: ErreurPanier) -> int:
+    match erreur:
+        case IsbnInvalide(_):
+            return 400
+        case LivreInconnu(_):
+            return 404
+        case PrixTropEleve(_):
+            return 422
+
+
+def code_http(resultat: Resultat[Decimal, ErreurPanier]) -> int:
+    match resultat:
+        case Ok(_):
+            return 200
+        case Err(erreur):
+            return code_erreur(erreur)
+```
+
+Les exceptions restent à leur place : une panne technique remonte jusqu'à la frontière, où un gestionnaire unique la journalise
+et répond par un message générique.
+
+### Choisir la forme
+
+1. Une absence sans cause intéressante : `X | None`.
+2. Quelques issues avec des noms du domaine : union nommée et `match`.
+3. Plusieurs étapes à enchaîner, des erreurs variées : `Either` avec `and_then`.
+
+Le coût : un vocabulaire à partager dans l'équipe, des `lambda` plus nombreuses. En production, la bibliothèque
+[returns](https://github.com/dry-python/returns) fournit `Result` (`Success`, `Failure`), `Maybe` (`Some`, `Nothing`)
+avec `map` et `bind`. Le cours écrit ses propres types pour montrer ce qu'ils contiennent.
+
+Les extraits de ce bloc ont été exécutés : `ruff`, `pyright` en mode strict et `pytest` (12 tests) passent.
+
+### Exercices
+
+1. Introduisez `Isbn` dans `Book.isbn()` et dans `prix_du_livre`. Lancez `pyright`. Combien d'appels cassent-ils ?
+   Corrigez-les. Les tests existants passent-ils sans modification ?
+2. Écrivez un type `Prix` qui rend un prix négatif impossible à représenter. Que renvoie sa fabrique pour une valeur invalide :
+   une exception ou un résultat ? Argumentez.
+3. Ajoutez l'erreur `LivreIndisponible` à `ErreurPanier`. Quels `match` `pyright` signale-t-il ?
+4. Réécrivez `total_du_panier` avec une boucle `for` au lieu de `reduce`. Comparez la lecture et le comportement à la première erreur.
 
 ## 4 - Cohésion (25 min)
 
@@ -659,7 +888,7 @@ C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'ada
 ### Un contrat qui ne se voit pas
 
 La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
-Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 2 a montré deux façons de l'écrire dans la signature ;
+Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 3 a montré comment l'écrire dans la signature ;
 le code des blocs 6 à 10 garde l'exception, documentée et testée. Le test de contrat du bloc 9 le fixe pour toutes les implémentations.
 
 ### Quand ne pas abstraire
@@ -1093,16 +1322,17 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 2. Un test qui attend l'erreur d'un code faux fige un bogue.
 3. Un état global (Singleton déguisé) rend les tests non répétables. mutmut l'a révélé.
 4. Un smell est un indice. Le catalogue de smells dit quoi regarder, le catalogue de refactorings dit quel geste appliquer.
-5. Une signature qui peut lever une exception sans le dire ment. Cas attendu : valeur de retour typée. Invariant cassé : exception.
-   Erreur attrapée puis ignorée : à éviter.
-6. La cohésion se lit dans le tableau méthode / attribut.
-7. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
-8. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
-9. Une abstraction décrit le besoin du client. L'interface appartient au client.
-10. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
-11. Un test de contrat garde le fake honnête.
-12. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
-13. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
+5. Une signature qui peut lever une exception sans le dire ment. Un cas attendu s'écrit dans le type de retour (union, `Maybe`, `Either`),
+   un invariant cassé reste une exception, une erreur attrapée puis ignorée est à éviter.
+6. `map`, `and_then`, `filter` et `reduce` enchaînent les étapes d'un traitement. La première erreur traverse les étapes suivantes sans les exécuter.
+7. La cohésion se lit dans le tableau méthode / attribut.
+8. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
+9. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
+10. Une abstraction décrit le besoin du client. L'interface appartient au client.
+11. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
+12. Un test de contrat garde le fake honnête.
+13. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
+14. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
 
 ## Exercice final (hors séance)
 
