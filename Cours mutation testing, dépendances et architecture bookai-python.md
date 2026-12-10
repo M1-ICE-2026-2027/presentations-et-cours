@@ -618,6 +618,10 @@ et répond par un message générique.
 1. Une absence sans cause intéressante : `X | None`.
 2. Quelques issues avec des noms du domaine : union nommée et `match`.
 3. Plusieurs étapes à enchaîner, des erreurs variées : `Either` avec `and_then`.
+4. Une valeur que le métier interdit : un type qui la refuse à la construction. La page
+   [Avoid Exceptions](https://xtrem-tdd.netlify.app/flavours/design/avoid-exceptions/) (Xtrem TDD) crée un `NonZeroDouble`
+   pour que la division par zéro ne puisse plus s'écrire. Pour bookai : un `Prix` positif (exercice 2).
+   La même page propose aussi de passer des rappels (`onSuccess`, `onError`), à manier avec prudence.
 
 Le coût : un vocabulaire à partager dans l'équipe, des `lambda` plus nombreuses. En production, la bibliothèque
 [returns](https://github.com/dry-python/returns) fournit `Result` (`Success`, `Failure`), `Maybe` (`Some`, `Nothing`)
