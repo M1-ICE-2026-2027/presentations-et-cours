@@ -1213,6 +1213,7 @@ Pour chaque collaborateur de `calculator()`, dites si un test solitaire et un te
 - placer la construction à un seul endroit ;
 - expliquer pourquoi le Singleton est un anti-patron ;
 - distinguer le Singleton du cycle de vie géré par un conteneur ;
+- nommer les trois durées de vie d'un objet : singleton, scoped, transient ;
 - situer la bibliothèque d'injection : elle se configure dans la racine de composition, nulle part ailleurs.
 
 ### Injection de dépendances
@@ -1322,7 +1323,42 @@ flowchart LR
 Pour trois objets, ce code suffit. Il montre ce qu'un conteneur automatise : construire chaque objet dans le bon ordre
 et lui donner ses collaborateurs. Une application réelle compte des dizaines de classes, des durées de vie différentes,
 des variantes de test et de production. Passé quelques classes, on n'écrit plus cet assemblage à la main.
-La racine de composition est l'endroit où l'on fait intervenir une **bibliothèque d'injection de dépendances**, appelée *conteneur*.
+La racine de composition est l'endroit où l'on fait intervenir une **bibliothèque d'injection de dépendances**, appelée *conteneur*
+(sans rapport avec un conteneur Docker, voir ci-dessous).
+
+#### Qu'est-ce qu'un conteneur d'injection
+
+Un **conteneur d'injection de dépendances** (*DI container*, *conteneur IoC*) est une bibliothèque qui crée, configure et injecte
+les dépendances dont les objets ont besoin. Il sert à :
+
+- éviter l'instanciation manuelle : au lieu d'appeler des constructeurs partout, on déclare au conteneur les services et leurs dépendances ;
+- réduire le couplage : les classes demandent ce dont elles ont besoin, le plus souvent par leur constructeur, sans savoir comment on le fabrique ;
+- faciliter les tests : une vraie dépendance se remplace par une doublure (bouchon, fake) sans toucher à la classe testée ;
+- gérer la durée de vie des objets : singleton, scoped ou transient (section « Les durées de vie »).
+
+Le mot « conteneur » prête à confusion avec Docker. Les deux sont sans rapport :
+
+| | Conteneur d'injection | Conteneur Docker |
+|-|-----------------------|------------------|
+| Nature | un objet de votre programme, fourni par une bibliothèque | un processus isolé du système, lancé à partir d'une image |
+| Rôle | construire les objets et leur donner leurs dépendances | empaqueter et isoler un programme avec son environnement |
+| Où il vit | dans la mémoire du programme, pendant son exécution | sur la machine hôte, autour du programme |
+| Dans ce cours | bloc 7 | bloc 10 (Testcontainers) |
+
+Le cours écrit « conteneur d'injection » (ou « conteneur IoC ») pour le premier et « conteneur Docker » pour le second.
+
+Le nom du conteneur change selon l'écosystème :
+
+| Écosystème | On déclare avec | Le conteneur construit s'appelle |
+|------------|-----------------|----------------------------------|
+| C# / .NET | `IServiceCollection` (`AddSingleton`, `AddScoped`, `AddTransient`) | `IServiceProvider`, obtenu par `BuildServiceProvider()` |
+| Java / Spring | `@Configuration`, `@Bean` | `ApplicationContext` |
+| Java / Guice | `Module` | `Injector` |
+| Python | selon la bibliothèque : `register`, `Provider`, `Module`, `DeclarativeContainer` | `Container` ou `Injector` |
+
+**Service Locator** nomme un usage du conteneur : une classe lui demande ses collaborateurs (`GetService<Catalogue>()` en C#,
+`conteneur.resolve(Catalogue)` en Python) au lieu de les recevoir. En C#, injecter `IServiceProvider` dans une classe métier produit ce résultat.
+La règle 3 des règles d'usage l'écarte.
 
 #### Ce que fait un conteneur
 
@@ -1330,10 +1366,64 @@ La racine de composition est l'endroit où l'on fait intervenir une **bibliothè
 |----------|-------------|
 | Associer une abstraction à une implémentation | `Catalogue` → `CatalogueSqlite` |
 | Construire les objets d'après les signatures des constructeurs | `CalculateurDePrix(catalogue: Catalogue)` reçoit le `CatalogueSqlite` |
-| Gérer les durées de vie | une seule connexion pour toute l'application (singleton), un calculateur neuf à chaque demande |
+| Gérer les durées de vie | une seule connexion pour toute l'application, un calculateur par requête ou à chaque demande |
 | Substituer une implémentation | `CatalogueEnMemoire` (bloc 10) à la place de `CatalogueSqlite` pour un test |
 
-Le conteneur de Spring (`@Configuration`, `@Bean`, scope `singleton`) joue ce rôle en Java. Python en possède plusieurs.
+#### Les durées de vie
+
+Un conteneur décide aussi combien de temps vit chaque objet. La plupart des conteneurs offrent trois durées :
+
+| Durée de vie | Sens | Dans bookai | C# | Spring |
+|--------------|------|-------------|----|--------|
+| **Singleton** | une instance pour toute l'application | la connexion, le catalogue | `AddSingleton` | `singleton` (défaut) |
+| **Scoped** (portée) | une instance par portée, le plus souvent une requête HTTP | un calculateur par requête | `AddScoped` | `request` (web) |
+| **Transient** | une instance neuve à chaque demande | un objet sans état, créé à la demande | `AddTransient` | `prototype` |
+
+Le `_CONNEXION` global, plus haut, est un choix de durée de vie fait sans le dire. Avec un conteneur, le choix s'écrit en un endroit.
+Un conteneur neuf par test redonne un état propre : l'ISBN `777` ne pose plus de conflit.
+
+Un objet de longue durée ne doit pas garder un objet de durée plus courte (*captive dependency*).
+Un singleton qui détient un objet de portée requête le garde bien après la fin de la requête.
+ASP.NET Core sait le signaler (option `ValidateScopes`).
+
+Python couvre ces durées de vie, à des degrés divers :
+
+| Bibliothèque | Singleton | Transient | Scoped |
+|--------------|-----------|-----------|--------|
+| `punq` | `Scope.singleton` | `Scope.transient` (défaut) | absent : deux durées seulement |
+| `injector` | `singleton` | `noscope` (défaut) | `threadlocal` : une instance par thread ; `Scope` à sous-classer pour une portée sur mesure |
+| `dependency-injector` | `Singleton` | `Factory` | `ContextLocalSingleton` : une instance par contexte (`contextvars`) ; `Resource` : ouverture et fermeture d'une ressource |
+| `wireup` | `lifetime="singleton"` | `lifetime="transient"` | `lifetime="scoped"`, avec `enter_scope()` |
+| `dishka` | portée `APP` | `cache=False` | portées explicites : `APP`, `REQUEST`, `SESSION`… |
+| `Depends` de FastAPI | `functools.lru_cache` sur la fonction | `use_cache=False` | une instance par requête (comportement par défaut) |
+
+`lagom` offre `Singleton` ; ses objets sont transients par défaut.
+Pour une application web, choisissez un conteneur doté d'une vraie portée de requête (`wireup`, `dishka`, `Depends`).
+
+Avec `wireup`, la durée de vie se déclare sur chaque fabrique, et le domaine reste sans décorateur :
+
+```python
+@injectable(lifetime="singleton")
+def connexion() -> sqlite3.Connection:
+    return sqlite3.connect(":memory:")
+
+
+@injectable(lifetime="singleton")
+def catalogue(connexion: sqlite3.Connection) -> Catalogue:
+    return CatalogueSqlite(connexion)
+
+
+@injectable(lifetime="scoped")
+def calculateur(catalogue: Catalogue) -> CalculateurDePrix:
+    return CalculateurDePrix(catalogue)
+
+
+conteneur = wireup.create_sync_container(injectables=[connexion, catalogue, calculateur])
+with conteneur.enter_scope() as requete:          # une portée par requête HTTP
+    prix = requete.get(CalculateurDePrix).total(livres)
+```
+
+Le catalogue est unique pour l'application. Le calculateur est unique dans une portée et distinct d'une portée à l'autre.
 
 #### Les conteneurs en Python
 
@@ -1408,7 +1498,7 @@ que dans la racine de composition et dans l'adaptateur.
 1. Le conteneur se configure dans la racine de composition. Seuls elle et le point d'entrée l'importent.
 2. Les classes du domaine gardent un constructeur ordinaire. Un décorateur de la bibliothèque dans le domaine le lie à elle.
 3. Aucune classe ne demande ses collaborateurs au conteneur (`conteneur.resolve(Catalogue)` dans une méthode).
-   Cette pratique s'appelle le *Service Locator*. Elle ramène une dépendance cachée (bloc 6) et un accès global.
+   Cette pratique s'appelle le *Service Locator* (en C#, `IServiceProvider` injecté dans une classe métier). Elle ramène une dépendance cachée (bloc 6) et un accès global.
 4. Le conteneur a un coût : une dépendance de plus, une résolution faite à l'exécution, des messages d'erreur propres à la bibliothèque
    quand une liaison manque. Le test d'assemblage du bloc 11 garde son intérêt : il construit le graphe réel.
 5. Pour trois objets, l'assemblage à la main reste le bon choix. Le code des blocs 8 à 12 le garde.
@@ -1420,6 +1510,8 @@ que dans la racine de composition et dans l'adaptateur.
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 4. Réécrivez `composition.py` avec `dependency-injector` ou `punq`. Inscrivez ensuite `CatalogueEnMemoire` à la place de `CatalogueSqlite`.
    Quelle ligne change ? Quelle classe du domaine change ?
+5. Choisissez une durée de vie (singleton, scoped, transient) pour la connexion, `CatalogueSqlite` et `CalculateurDePrix`. Justifiez.
+   Que se passe-t-il si un singleton détient un objet scoped ?
 
 ## 8 - Abstractions et Repository
 
@@ -2164,8 +2256,8 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 8. La cohésion se lit dans deux tableaux : méthode / attribut, puis méthode / dépendances extérieures. Le premier seul peut faire paraître cohésive une classe qui ne l'est pas.
 9. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
 10. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
-    Au-delà de quelques classes, la racine de composition accueille un conteneur (`dependency-injector`, `punq`, `injector`, `wireup`, `dishka`, `Depends` de FastAPI).
-    Le domaine l'ignore.
+    Au-delà de quelques classes, la racine de composition accueille un conteneur d'injection (`dependency-injector`, `punq`, `injector`, `wireup`, `dishka`, `Depends` de FastAPI).
+    Ce conteneur n'a aucun lien avec Docker. Il gère aussi la durée de vie des objets (singleton, scoped, transient). Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
     Pour les opérations CRUD sur les objets du modèle, l'abstraction a un nom : le Repository.
     Il parle le vocabulaire du domaine, rend des objets du domaine et cache le stockage.
