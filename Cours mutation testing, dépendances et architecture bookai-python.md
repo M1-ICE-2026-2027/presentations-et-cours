@@ -30,9 +30,7 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | 12 | Architecture hexagonale et VSA |
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
-Les extraits de code des blocs 7 à 11 forment un seul refactoring. Ils ont été exécutés ensemble avec
-`ruff`, `pyright` en mode strict et `pytest`.
-Les extraits des blocs 2, 3 et 4, ceux du Repository (blocs 8, 10 et 12) et ceux des conteneurs d'injection (bloc 7) ont été exécutés à part, avec les mêmes outils.
+Le code des blocs 2 à 12 vit dans quatre branches du dépôt (section « Code du cours »). Chaque bloc renvoie aux fichiers concernés.
 
 ## 0 - Ouverture et point de départ
 
@@ -47,6 +45,21 @@ Les extraits des blocs 2, 3 et 4, ceux du Repository (blocs 8, 10 et 12) et ceux
 | `feat/mutation-testing-tests-ia` | #18 | tests générés par une IA et test de mutation dans la CI |
 
 Le code de départ du cours est celui de `feat/prix-sqlite`. Les démonstrations de l'annexe utilisent la PR #18.
+
+### Code du cours
+
+Le code des blocs 2 à 12 est dans quatre branches, chacune avec une PR en brouillon :
+
+| Branche | PR | Blocs | Contenu |
+|---------|----|-------|---------|
+| `cours/blocs-2-3-exceptions-et-resultat` | [#22](https://github.com/M1-ICE-2026-2027/bookai-python/pull/22) | 2, 3 | exception qui porte sa donnée, `Trouve` ou `Inconnu`, `Resultat` et `ErreurPanier` du panier |
+| `cours/bloc-4-typage-fort` | [#19](https://github.com/M1-ICE-2026-2027/bookai-python/pull/19) | 3, 4 | `Resultat`, `Isbn`, `Prix`, union de statuts, `match` exhaustif |
+| `cours/blocs-5-11-refactoring-catalogue-tarification` | [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20) | 5 à 11 | extraction de `CalculateurDePrix`, port `Catalogue`, adaptateurs, racine de composition, conteneurs d'injection, doublures, test de contrat, mutation |
+| `cours/bloc-8-repository-livres` | [#21](https://github.com/M1-ICE-2026-2027/bookai-python/pull/21) | 8, 10, 12 | Repository des livres, cas d'usage, tranche VSA |
+
+Les trois premières partent de `feat/prix-sqlite`. La quatrième part de la troisième, qu'elle complète.
+Les PR font tourner la CI (lint, `pyright` strict, tests sous Python 3.12 et 3.13) et ne seront pas fusionnées.
+Le `README` de chaque branche donne la table fichier ↔ bloc. Lire le diff d'une branche : `git diff feat/prix-sqlite...<branche>`.
 
 ### Le code de départ
 
@@ -143,6 +156,8 @@ Il faut les reconnaître et les ignorer, sans viser 100 %.
 - chercher des smells dans le code de départ avec deux catalogues ;
 - associer un refactoring à chaque smell trouvé ;
 - trier les usages des exceptions.
+
+Code, branche `cours/blocs-2-3-exceptions-et-resultat` (PR [#22](https://github.com/M1-ICE-2026-2027/bookai-python/pull/22)) : [`prix.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-2-3-exceptions-et-resultat/src/bookai/prix.py) (exception qui porte sa donnée, section « Le smell des exceptions »).
 
 ### Refactorer sous la protection des tests
 
@@ -317,6 +332,10 @@ Les extraits utilisent la syntaxe des génériques de Python 3.12 (`class Ok[T]`
 - distinguer exception et erreur métier ;
 - écrire une erreur métier dans le type de retour : `Maybe`, union nommée, `Either` ;
 - enchaîner les étapes avec `map`, `and_then`, `filter` et `reduce`.
+
+Code : [`resultat.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-4-typage-fort/src/bookai/resultat.py) (`Ok`, `Err`, `map`, `and_then`, `filter`), branche `cours/bloc-4-typage-fort` (PR [#19](https://github.com/M1-ICE-2026-2027/bookai-python/pull/19)).
+
+Code des démonstrations, branche `cours/blocs-2-3-exceptions-et-resultat` (PR [#22](https://github.com/M1-ICE-2026-2027/bookai-python/pull/22)) : [`prix.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-2-3-exceptions-et-resultat/src/bookai/prix.py) (`Trouve` ou `Inconnu`), [`avant.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-2-3-exceptions-et-resultat/src/bookai/avant.py) (exceptions), [`panier.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-2-3-exceptions-et-resultat/src/bookai/panier.py) (`lire_isbn`, `ErreurPanier`, `total_du_panier`), [`resultat.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-2-3-exceptions-et-resultat/src/bookai/resultat.py).
 
 ### Les annotations comme contrat
 
@@ -695,6 +714,8 @@ L'exercice final peut introduire les types de ce bloc.
 - garder la vérification d'exhaustivité d'un `match` ;
 - reconnaître les smells que le typage ne règle pas.
 
+Code, branche `cours/bloc-4-typage-fort` (PR [#19](https://github.com/M1-ICE-2026-2027/bookai-python/pull/19)) : [`valeurs.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-4-typage-fort/src/bookai/valeurs.py), [`book.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-4-typage-fort/src/bookai/book.py), [`library_member.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-4-typage-fort/src/bookai/library_member.py), [`erreurs_panier.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-4-typage-fort/src/bookai/erreurs_panier.py).
+
 ### Le principe : réduire l'ensemble des valeurs possibles
 
 Un type désigne un ensemble de valeurs. `str` en contient une infinité : des ISBN, des emails, des noms, du texte quelconque.
@@ -880,7 +901,9 @@ Deux repères pour choisir la forme :
 
 Le résultat de `borrow_book` peut être ignoré par l'appelant, et `pyright` strict ne le dit pas. La règle `reportUnusedCallResult`
 (désactivée par défaut) le signale : `Result of call expression is of type "Resultat[Emprunte, DejaEmprunte]" and is not used`.
-Activez-la quand vos fonctions rendent des erreurs typées.
+La règle est large : elle signale tout résultat ignoré, un `Cursor` renvoyé par `execute` comme un `Decimal` dans un `pytest.raises`.
+Activée sur tout bookai, elle produit 21 erreurs, dont 14 concernent un `Resultat`. Activez-la fichier par fichier,
+avec `# pyright: reportUnusedCallResult=true` en tête des modules qui manipulent des erreurs typées (voir `library_member.py` de la branche).
 
 ### Les cas d'échec deviennent des types
 
@@ -1047,6 +1070,8 @@ Ces cas ne sont pas développés dans le cours. Chaque ligne se teste sur bookai
 - la mesurer à la main ;
 - extraire une responsabilité.
 
+Code, branche `cours/blocs-5-11-refactoring-catalogue-tarification` (PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) : [`tarif.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/tarif.py), [`library_member.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/library_member.py) (après extraction).
+
 ### Définition
 
 Une classe est cohésive quand ses méthodes travaillent sur les mêmes données et servent la même raison de changer.
@@ -1123,6 +1148,7 @@ class CalculateurDePrix:
 ```
 
 `LibraryMember` perd `calculator()` et `prix_avec_remise()`. Il garde l'identité et les emprunts.
+`prix_avec_remise()` devient la fonction `total_avec_remise(livres)` du même module `tarif.py`.
 Le paramètre `catalogue` du constructeur prépare le bloc 7.
 
 ### Exercice
@@ -1220,6 +1246,8 @@ Pour chaque collaborateur de `calculator()`, dites si un test solitaire et un te
 - distinguer le Singleton du cycle de vie géré par un conteneur ;
 - nommer les trois durées de vie d'un objet : singleton, scoped, transient ;
 - situer la bibliothèque d'injection : elle se configure dans la racine de composition, nulle part ailleurs.
+
+Code, branche `cours/blocs-5-11-refactoring-catalogue-tarification` (PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) : [`composition.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/composition.py), [`catalogue_sqlite.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/catalogue_sqlite.py), dossier [`conteneurs/`](https://github.com/M1-ICE-2026-2027/bookai-python/tree/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/conteneurs) (`dependency-injector`, `punq`, `wireup`), [`test_conteneurs.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/tests/test_conteneurs.py).
 
 ### Injection de dépendances
 
@@ -1529,6 +1557,8 @@ que dans la racine de composition et dans l'adaptateur.
 - distinguer un Repository d'un port étroit ;
 - repérer une abstraction mal faite.
 
+Code : le port [`catalogue.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/catalogue.py) (branche `cours/blocs-5-11-refactoring-catalogue-tarification`, PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) ; le Repository [`livre_repository.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/livre_repository.py), [`livre_repository_sqlite.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/livre_repository_sqlite.py), [`emprunter_un_livre.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/emprunter_un_livre.py) (branche `cours/bloc-8-repository-livres`, PR [#21](https://github.com/M1-ICE-2026-2027/bookai-python/pull/21)).
+
 ### Le besoin, rien de plus
 
 `CalculateurDePrix` a besoin d'une chose : le prix d'un livre. L'abstraction décrit ce besoin et rien d'autre :
@@ -1600,6 +1630,8 @@ class CatalogueQuiTriche:
 | la méthode `prix_du_livre` est absente | refuse | |
 | `CatalogueQuiTriche` ci-dessus | accepte : la signature est respectée | échoue : l'erreur attendue n'est pas levée |
 
+Dans la branche, `CatalogueQuiTriche` vit dans [`test_catalogue_contrat.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/tests/test_catalogue_contrat.py) : son test est marqué `xfail(strict=True)`. Il échoue comme prévu, et la CI le vérifie.
+
 Les types attrapent les écarts de signature. Le test de contrat attrape les écarts de comportement.
 Ensemble ils tiennent la substitution : le client n'a jamais besoin de `isinstance` pour savoir à quelle implémentation il parle.
 
@@ -1628,7 +1660,11 @@ Le jour où les livres doivent survivre au programme, deux voies s'offrent :
 
 ```python
 class LivreRepository(Protocol):
-    """Les livres du domaine, vus comme une collection."""
+    """Les livres du domaine, vus comme une collection.
+
+    Erreurs : `ajouter` lève `LivreDejaPresentError` si l'ISBN existe ;
+    `mettre_a_jour` et `supprimer` lèvent `LivreInconnuError` si l'ISBN est absent.
+    """
 
     def ajouter(self, livre: Book) -> None: ...
     def trouver(self, isbn: str) -> Book | None: ...
@@ -1682,7 +1718,8 @@ class LivreRepositorySqlite:
 
     def mettre_a_jour(self, livre: Book) -> None:
         curseur = self._connexion.execute(
-            "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? WHERE isbn = ?",
+            "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? "
+            "WHERE isbn = ?",
             (livre.title(), livre.author(), livre.year(), livre.is_available(), livre.isbn()),
         )
         if curseur.rowcount == 0:
@@ -1838,6 +1875,8 @@ ou quand les tests veulent un fake. Si le domaine accepte de dépendre de l'ORM,
 - réduire le couplage par abstraction, paramètre et événement ;
 - connaître la loi de Déméter.
 
+Code, branche `cours/blocs-5-11-refactoring-catalogue-tarification` (PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) : le graphe d'imports de l'exercice se lit dans `src/bookai/`.
+
 ### Niveaux de couplage, du plus fort au plus faible
 
 | Niveau | Exemple |
@@ -1883,6 +1922,8 @@ Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sq
 - choisir la doublure adaptée ;
 - écrire un test de contrat ;
 - savoir quand lancer une vraie base de données avec Testcontainers.
+
+Code : [`catalogue_memoire.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/catalogue_memoire.py), [`test_tarif.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/tests/test_tarif.py), [`test_catalogue_contrat.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/tests/test_catalogue_contrat.py) (branche `cours/blocs-5-11-refactoring-catalogue-tarification`, PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) ; [`livre_repository_memoire.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/livre_repository_memoire.py), [`test_livre_repository_contrat.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/tests/test_livre_repository_contrat.py) (branche `cours/bloc-8-repository-livres`, PR [#21](https://github.com/M1-ICE-2026-2027/bookai-python/pull/21)).
 
 ### Vocabulaire
 
@@ -2062,7 +2103,8 @@ def test_mettre_a_jour_conserve_l_etat(livres: LivreRepository) -> None:
     livre.borrow()
     livres.mettre_a_jour(livre)
     relu = livres.trouver("111")
-    assert relu is not None and not relu.is_available()
+    assert relu is not None
+    assert not relu.is_available()
 
 def test_modifier_sans_mettre_a_jour_ne_change_rien(livres: LivreRepository) -> None:
     livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
@@ -2070,7 +2112,8 @@ def test_modifier_sans_mettre_a_jour_ne_change_rien(livres: LivreRepository) -> 
     assert livre is not None
     livre.borrow()
     relu = livres.trouver("111")
-    assert relu is not None and relu.is_available()
+    assert relu is not None
+    assert relu.is_available()
 ```
 
 Le dernier test attrape un défaut classique des fakes. Un fake qui stocke et rend la même instance de `Book` voit `livre.borrow()` dans son dictionnaire,
@@ -2125,6 +2168,8 @@ Le test de contrat du Repository est la cible naturelle : on ajoute une `fabriqu
 - placer chaque test de bookai dans une catégorie ;
 - relire le résultat de mutation après le refactoring.
 
+Code, branche `cours/blocs-5-11-refactoring-catalogue-tarification` (PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) : le dossier [`tests/`](https://github.com/M1-ICE-2026-2027/bookai-python/tree/cours/blocs-5-11-refactoring-catalogue-tarification/tests), la configuration `[tool.mutmut]` de [`pyproject.toml`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/pyproject.toml). Le premier commit donne l'état « avant tests ciblés », le deuxième l'état « après ».
+
 ### Trois catégories
 
 Martin Fowler distingue deux manières d'écrire un test unitaire ([UnitTest](https://martinfowler.com/bliki/UnitTest.html)) :
@@ -2176,8 +2221,8 @@ On relance `mutmut run` sur le code refactoré, avec les tests de la PR #18 pour
 | Étape | Mutants | Tués | Survivants | Sans test |
 |-------|--------:|-----:|-----------:|----------:|
 | `feat/prix-sqlite` (état global) | | | | mutmut échoue : `IntegrityError` |
-| Après refactoring, 20 tests | 106 | 70 | 22 | 14 |
-| Après tests de `Book` (PR #18) et tests ciblés, 28 tests | 106 | 93 | 13 | 0 |
+| Après refactoring, 18 tests | 106 | 70 | 22 | 14 |
+| Après tests de `Book` (PR #18) et tests ciblés, 26 tests | 106 | 93 | 13 | 0 |
 
 Trois enseignements.
 
@@ -2205,13 +2250,14 @@ Trois enseignements.
 Autre cas : `raise LivreInconnuError(isbn)` devenu `LivreInconnuError(None)` survivait, car le test ne vérifiait que le type.
 Le test porte maintenant `match="999"`.
 
-Les 13 survivants restants se répartissent entre mutants équivalents (SQL en minuscules, `quantize` sur des montants multiples de 0,5 dans `total_avec_remise`)
-et code d'assemblage de `composition.py`, à examiner en exercice.
+Les 13 survivants restants se répartissent entre mutants équivalents (8 dans `catalogue_sqlite.py` : SQL en minuscules ou en majuscules ;
+2 dans `total_avec_remise` : `quantize` sur des montants multiples de 0,5)
+et code d'assemblage (3 dans `composition.py` : valeur par défaut du chemin, un ISBN de démonstration), à examiner en exercice.
 
 ### Exercices
 
 1. Classez chaque test de `tests/` dans le tableau solitaire, social ou intégration.
-2. Parmi les 13 survivants de `composition.py` et de `catalogue.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
+2. Parmi les 13 survivants de `tarif.py`, `composition.py` et `catalogue_sqlite.py`, trouvez deux mutants équivalents et deux mutants qu'un test tuerait.
 3. Réécrivez un test social en test solitaire. Que gagne-t-on ? Que perd-on ?
 
 ## 12 - Architecture hexagonale et VSA
@@ -2221,6 +2267,8 @@ et code d'assemblage de `composition.py`, à examiner en exercice.
 - lire le refactoring comme une architecture hexagonale ;
 - décrire une architecture en tranches verticales (VSA) ;
 - choisir selon le contexte.
+
+Code, branche `cours/bloc-8-repository-livres` (PR [#21](https://github.com/M1-ICE-2026-2027/bookai-python/pull/21)) : [`handler.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/vsa/emprunter/handler.py), [`test_vsa_emprunter.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/tests/test_vsa_emprunter.py), [`composition.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/composition.py).
 
 ### L'hexagone, déjà là
 
@@ -2257,7 +2305,8 @@ choix de l'adaptateur dans la racine de composition.
 Règle de dépendance : les flèches du code source vont toujours vers l'intérieur.
 Le domaine n'importe ni `sqlite3`, ni un framework web. Vérifiable : `grep -r "import sqlite3" src/bookai/tarif.py` ne trouve rien.
 
-Organisation de dossiers possible :
+Organisation de dossiers possible. Les branches gardent une organisation à plat : `catalogue.py` et `livre_repository.py` deviennent `ports/`,
+`catalogue_sqlite.py`, `catalogue_memoire.py` et les deux fichiers `livre_repository_*.py` deviennent `adaptateurs/`, `tarif.py` rejoint `domaine/`.
 
 ```text
 src/bookai/
@@ -2308,7 +2357,9 @@ avec l'accès aux données qui lui convient. Le handler d'une tranche peut donc 
 ```python
 # emprunter/handler.py
 def emprunter(connexion: sqlite3.Connection, isbn: str) -> None:
-    ligne = connexion.execute("SELECT disponible FROM fiche_livre WHERE isbn = ?", (isbn,)).fetchone()
+    ligne = connexion.execute(
+        "SELECT disponible FROM fiche_livre WHERE isbn = ?", (isbn,)
+    ).fetchone()
     if ligne is None:
         raise LivreInconnuError(isbn)
     connexion.execute("UPDATE fiche_livre SET disponible = 0 WHERE isbn = ?", (isbn,))
@@ -2390,6 +2441,7 @@ Sur un fork de bookai-python, à partir de `feat/prix-sqlite` :
 3. Ajoutez un adaptateur entrant (API ou ligne de commande).
 4. Lancez `mutmut run`. Tuez au moins trois survivants. Justifiez les mutants équivalents.
 5. Ouvrez une PR. La CI (lint, tests, mutation) doit être verte. Le commentaire de mutation doit apparaître.
+   Le job `mutation` et le script `scripts/mutation_report.py` viennent de la PR #18 : reprenez-les dans votre fork.
 
 Barème indicatif : conception (6), tests (6), mutation (4), lisibilité de la PR (4).
 
