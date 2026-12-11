@@ -1426,9 +1426,32 @@ L'objet sans état (transient) est recréé à chaque injection.
 Le `_CONNEXION` global, plus haut, est un choix de durée de vie fait sans le dire. Avec un conteneur, le choix s'écrit en un endroit.
 Un conteneur neuf par test redonne un état propre : l'ISBN `777` ne pose plus de conflit.
 
-Un objet de longue durée ne doit pas garder un objet de durée plus courte (*captive dependency*).
-Un singleton qui détient un objet de portée requête le garde bien après la fin de la requête.
-ASP.NET Core sait le signaler (option `ValidateScopes`).
+##### Règle de compatibilité des durées de vie
+
+**Un objet ne dépend que d'objets qui vivent au moins aussi longtemps que lui.**
+Du plus long au plus court : singleton, scoped, transient. La flèche de dépendance va vers la durée la plus longue ou la même.
+
+| L'objet ci-dessous... | peut recevoir un singleton | peut recevoir un scoped | peut recevoir un transient |
+|-----------------------|:--------------------------:|:-----------------------:|:--------------------------:|
+| **Singleton** | oui | non | non |
+| **Scoped** | oui | oui | non |
+| **Transient** | oui | oui | oui |
+
+Un transient reçoit tout : il naît à chaque demande, donc ses dépendances sont déjà vivantes.
+Un singleton ne reçoit qu'un singleton : il naît le premier et meurt le dernier.
+
+Une violation s'appelle une *captive dependency* (dépendance captive). Le plus long garde alors le plus court prisonnier, bien après sa fin prévue :
+
+- un singleton qui reçoit un objet scoped garde le premier objet de la première requête pour toute la vie de l'application. Toutes les requêtes suivantes partagent son état, et ses ressources (connexion, transaction) ne sont jamais libérées ;
+- un scoped qui reçoit un transient garde la même instance pendant toute la requête : le « à chaque demande » devient « une fois par requête ».
+
+Dans bookai :
+
+- `CatalogueSqlite` (singleton) ne peut pas recevoir `CalculateurDePrix` (scoped). L'inverse est permis : `CalculateurDePrix` reçoit le catalogue ;
+- si le catalogue a besoin d'une valeur propre à la requête (l'utilisateur courant, une transaction), il la reçoit en paramètre de méthode, jamais par son constructeur.
+
+Remède quand un objet long doit utiliser un objet court : lui passer la donnée en paramètre, ou lui injecter une fabrique qui crée l'objet court à chaque appel.
+ASP.NET Core détecte la violation au démarrage (option `ValidateScopes`). Pour un conteneur Python, consultez sa documentation : sans vérification intégrée, la règle se contrôle à la revue, ou par un test qui construit le conteneur.
 
 Python couvre ces durées de vie, à des degrés divers :
 
