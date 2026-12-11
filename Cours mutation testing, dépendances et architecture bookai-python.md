@@ -7,7 +7,8 @@ Le dépôt est [bookai-python](https://github.com/M1-ICE-2026-2027/bookai-python
 
 Le fil du cours : mesurer la qualité des tests, chasser les smells du code de départ,
 découvrir qu'un test ne se répète pas à cause d'un état global,
-puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
+puis corriger la conception pas à pas jusqu'à l'architecture hexagonale,
+et finir par les métriques et les tests d'architecture qui mesurent le résultat. La roue boucle sur le bloc 0.
 
 ## Plan
 
@@ -28,10 +29,11 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | 10 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers |
 | 11 | Tests unitaires, sociaux et d'intégration |
 | 12 | Architecture hexagonale et VSA |
+| 13 | Métriques de qualité de code et tests d'architecture |
 
 ### Plan visuel
 
-![Plan du cours en roue : 13 blocs, 5 actes](plan-du-cours.svg)
+![Plan du cours en roue : 14 blocs, 5 actes, avec retour du bloc 13 au bloc 0](plan-du-cours.svg)
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
 Le code des blocs 2 à 12 vit dans quatre branches du dépôt (section « Code du cours »). Chaque bloc renvoie aux fichiers concernés.
@@ -2410,6 +2412,165 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 2. Découpez bookai en tranches VSA. Qu'y a-t-il dans `partage/` ? Pourquoi ?
 3. Une nouvelle règle de remise fidélité arrive. Combien de fichiers modifie-t-on dans chaque organisation ?
 
+## 13 - Métriques de qualité de code et tests d'architecture
+
+### Objectifs
+
+- lire les métriques usuelles (complexité, couplage, cohésion, distance à la séquence principale) comme des thermomètres ;
+- écrire une règle d'architecture qui échoue en CI quand une dépendance interdite apparaît ;
+- boucler : mesurer de nouveau, comme au bloc 1, mais sur le code et sur l'architecture.
+
+### Une métrique est un thermomètre
+
+Écrire du code pour faire baisser un chiffre produit du code étrange qui plaît au thermomètre.
+On écrit le code le plus clair possible, puis on regarde ce que les chiffres en disent.
+Les chiffres indiquent où regarder.
+
+### Les métriques d'une classe ou d'une fonction
+
+| Métrique | Ce qu'elle compte | Ce qu'elle raconte |
+|----------|-------------------|--------------------|
+| Tokens | le code efficace, sans commentaires ni mise en forme | le coût de lecture, pour un humain pressé ou un agent |
+| Complexité cyclomatique (McCabe) | les chemins indépendants : chaque `if`, `for`, `while`, `and`, `or`, `except` en ajoute un | le nombre minimum de tests pour couvrir la fonction |
+| WMC (Chidamber et Kemerer) | la somme des complexités des méthodes d'une classe | une *god class* quand il est élevé |
+| Complexité cognitive (SonarSource) | la difficulté de compréhension, l'imbrication coûte cher | les pyramides d'indentation que la cyclomatique laisse passer |
+| Fan-out, CBO | les autres types dont une classe dépend | ce qui casse quand un voisin change |
+| Cohésion (TCC, LCOM) | la part des paires de méthodes qui partagent un attribut | à faible cohésion, une classe est deux classes collées (bloc 5) |
+
+```python
+def frais(poids, express):          # 1 chemin de base
+    if poids > 20:                  # +1
+        return 30
+    if express and poids > 5:       # +1 pour le if, +1 pour le and
+        return 15
+    return 5                        # complexité = 4 : il faut 4 cas de test
+```
+
+Les mesures ne voient ni le nommage, ni le domaine, ni la qualité du découpage.
+Dix petites classes font baisser le WMC de chacune et peuvent rendre l'ensemble illisible.
+
+### Les métriques d'une couche (Robert C. Martin)
+
+| Mesure | Définition |
+|--------|------------|
+| Ca, couplage afférent | les modules d'autres couches qui importent celle-ci : ils cassent quand elle change |
+| Ce, couplage efférent | les modules de la couche qui importent une autre couche : elle casse quand l'autre change |
+| I, instabilité | Ce / (Ca + Ce). À 0, tout le monde dépend de la couche. À 1, elle dépend de tout le monde |
+| A, abstraction | la part de classes abstraites (`Protocol`, `ABC`) |
+| D, distance | \|A + I − 1\|. À 0, la couche est sur la séquence principale |
+
+Une couche stable doit être abstraite, une couche instable peut être concrète.
+Le domaine d'une architecture hexagonale est stable et porte les ports : sa distance D est proche de 0.
+Une couche stable et concrète est difficile à changer. Une couche instable et abstraite déclare des abstractions que personne n'utilise.
+
+Le principe des dépendances stables (bloc 9) se vérifie avec I : si X dépend de Y et que I(Y) est supérieur à I(X), le lien est une violation.
+
+Sur bookai, domaine, ports, adaptateurs et `main` ont chacun leur valeur de I et de A.
+Le domaine se trouve près de I = 0, la racine de composition près de I = 1.
+
+### Outils Python pour les métriques
+
+| Outil | Rôle |
+|-------|------|
+| `radon` | complexité cyclomatique, indice de maintenabilité, métriques brutes |
+| `xenon` | échoue en CI quand la complexité dépasse un seuil (s'appuie sur `radon`) |
+
+Ca, Ce, I, A et D se calculent à partir du graphe d'imports. Aucun outil courant ne les affiche : un petit script suffit,
+en comptant les imports entre couches et les `Protocol` de chaque couche.
+Dépôt de référence, avec le détail des métriques et leur notation : [METRIQUES.md](https://github.com/guillaumeagile/omni-product-python/blob/main/docs/METRIQUES.md).
+
+### Tests d'architecture
+
+Java a ArchUnit, .NET a NDepend et ArchUnitNET. Python offre plusieurs bibliothèques plus petites, qui couvrent l'essentiel : les règles sur les imports entre modules.
+
+| Bibliothèque | Approche | Usage |
+|--------------|----------|-------|
+| `import-linter` | contrats déclarés dans `pyproject.toml` ou `.importlinter` | commande `lint-imports` en CI |
+| `pytest-archon` | règles écrites en Python, exécutées par pytest | un test par règle |
+| `PyTestArch` | API proche d'ArchUnit, exécutée par pytest | un test par règle |
+| `tach` | modules déclarés avec leurs dépendances autorisées | commande `tach check` en CI |
+| `deptry` | dépendances du `pyproject.toml` : inutilisées, manquantes, transitives | contrôle des paquets, pas des modules |
+
+Aucun outil Python ne reprend l'ensemble de NDepend (requêtes sur le code, tableau de bord de dette, graphe interactif).
+Les métriques de couche se calculent avec le script ci-dessus, les règles se vérifient avec une des bibliothèques du tableau.
+
+#### Exemple avec `import-linter`
+
+Le domaine ne dépend de rien d'extérieur. Les adaptateurs dépendent du domaine, jamais l'inverse.
+
+```ini
+[importlinter]
+root_package = bookai
+
+[importlinter:contract:hexagone]
+name = Le domaine ne connaît pas l'infrastructure
+type = forbidden
+source_modules = bookai.domaine
+forbidden_modules =
+    bookai.infrastructure
+    sqlite3
+
+[importlinter:contract:couches]
+name = Couches de l'hexagone
+type = layers
+layers =
+    bookai.main
+    bookai.infrastructure
+    bookai.application
+    bookai.domaine
+```
+
+Le contrat `forbidden` empêche `domaine` d'importer `sqlite3`, directement ou par transitivité.
+Le contrat `layers` autorise une couche à importer celles qui sont dessous, jamais celles qui sont dessus.
+Dans la CI, `lint-imports` échoue et la PR reste rouge.
+
+#### Exemple avec `pytest-archon`
+
+```python
+from pytest_archon import archrule
+
+def test_le_domaine_ne_depend_pas_de_l_infrastructure():
+    (
+        archrule("le domaine est pur")
+        .match("bookai.domaine*")
+        .should_not_import("bookai.infrastructure*")
+        .should_not_import("sqlite3")
+        .check("bookai")
+    )
+```
+
+La syntaxe exacte dépend de la version installée : consultez la documentation de la bibliothèque avant de copier l'exemple.
+
+#### Ce qu'on verrouille
+
+Les règles qui valent le coût d'être écrites pour bookai :
+
+1. le domaine n'importe ni infrastructure, ni framework, ni `sqlite3` ;
+2. les adaptateurs n'importent pas entre eux ;
+3. seule la racine de composition connaît toutes les couches ;
+4. en VSA, une tranche n'importe pas une autre tranche, seulement `partage/`.
+
+### La boucle
+
+Le bloc 1 mesurait la qualité des tests avec `mutmut`.
+Le bloc 13 mesure la qualité du code avec des métriques et celle de l'architecture avec des tests d'architecture.
+Ces trois mesures forment le tableau de bord d'une PR :
+
+| Question | Outil |
+|----------|-------|
+| Les tests vérifient-ils quelque chose ? | test de mutation |
+| Le code reste-t-il lisible et peu couplé ? | métriques |
+| L'architecture tient-elle ? | tests d'architecture |
+
+Après chaque refactoring (blocs 2 à 12), on mesure de nouveau. La roue repart du bloc 0 avec un dépôt dont on connaît l'état.
+
+### Exercices
+
+1. Calculez la complexité cyclomatique de `frais(poids, express)` à la main, puis avec `radon cc`. Écrivez les cas de test minimum.
+2. Installez `import-linter` sur votre fork. Écrivez le contrat `forbidden` du domaine. Ajoutez `import sqlite3` dans le domaine et constatez l'échec.
+3. Calculez I pour le domaine, l'infrastructure et `main`. Quelle flèche viole le principe des dépendances stables si le domaine importe l'infrastructure ?
+4. Choisissez un autre outil du tableau (`pytest-archon`, `PyTestArch`, `tach`). Réécrivez le même contrat. Lequel préférez-vous, et pourquoi ?
+
 ## À retenir
 
 1. Un test de mutation mesure ce que les assertions vérifient. La couverture de lignes ne le mesure pas.
@@ -2435,6 +2596,8 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 13. Un test de contrat garde le fake honnête.
 14. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
 15. L'architecture hexagonale découle des blocs précédents. La VSA change l'axe de découpage.
+16. Une métrique est un thermomètre : on écrit le code le plus clair, puis on lit les chiffres.
+17. Une règle d'architecture s'écrit en test (`import-linter`, `pytest-archon`, `PyTestArch`, `tach`) et échoue en CI quand une dépendance interdite apparaît.
 
 ## Exercice final (hors séance)
 
