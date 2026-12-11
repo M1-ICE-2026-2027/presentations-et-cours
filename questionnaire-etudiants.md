@@ -15,7 +15,7 @@ Les réponses sont utilisées uniquement pour préparer le module. Ne mettez pas
 - Adresse e-mail (université) :hans-kanen.soobbooroyen@etu.univ-tlse2.fr
 - Année : [x ] M1 &nbsp;&nbsp; [ ] M2
 - Groupe de TD (si connu) :
-
+Présent au cours du 11 Décembre à 14 h
 ## 2. Parcours
 
 - Diplôme d'entrée (licence, BUT, école, autre) et année d'obtention :licence MIASHS
