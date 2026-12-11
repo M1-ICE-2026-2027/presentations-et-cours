@@ -385,6 +385,8 @@ Python typé a deux manières de dire « cet objet convient » :
 Un `Protocol` décrit un comportement attendu. Toute classe qui a les méthodes convient, sans hériter de rien.
 C'est l'outil des blocs 8 et 9.
 
+Référence : [Protocols dans la spécification du typage Python](https://typing.python.org/en/latest/spec/protocol.html) (définition, sous-typage structurel, `@runtime_checkable`, membres de protocole).
+
 ### Exception et erreur métier
 
 Beaucoup de langages emploient le même mécanisme (`raise`) pour deux situations différentes.
@@ -1607,6 +1609,8 @@ que dans la racine de composition et dans l'adaptateur.
 
 Code : le port [`catalogue.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/blocs-5-11-refactoring-catalogue-tarification/src/bookai/catalogue.py) (branche `cours/blocs-5-11-refactoring-catalogue-tarification`, PR [#20](https://github.com/M1-ICE-2026-2027/bookai-python/pull/20)) ; le Repository [`livre_repository.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/livre_repository.py), [`livre_repository_sqlite.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/livre_repository_sqlite.py), [`emprunter_un_livre.py`](https://github.com/M1-ICE-2026-2027/bookai-python/blob/cours/bloc-8-repository-livres/src/bookai/emprunter_un_livre.py) (branche `cours/bloc-8-repository-livres`, PR [#21](https://github.com/M1-ICE-2026-2027/bookai-python/pull/21)).
 
+Rappel sur `Protocol` : [spécification du typage Python](https://typing.python.org/en/latest/spec/protocol.html). Le port se vérifie par `pyright` ou `mypy`, sans héritage.
+
 ### Le besoin, rien de plus
 
 `CalculateurDePrix` a besoin d'une chose : le prix d'un livre. L'abstraction décrit ce besoin et rien d'autre :
@@ -2130,6 +2134,12 @@ Un fake reproduit le **comportement** (erreur pour un ISBN inconnu). Un stub ren
 
 ### Quelle doublure choisir
 
+![Mème des deux boutons : un homme en sueur hésite entre « Integration tests » et « Mocking functions »](https://miro.medium.com/v2/resize:fit:1280/0*yc9RjUM_HYD8LRLk)
+
+*Source : [Fakes vs Stubs & Mocks in Software Integration Testing](https://zhiminzhan.medium.com/fakes-vs-stubs-mocks-in-software-integration-testing-81db2753b358), Zhimin Zhan.*
+
+Le dilemme est courant. Le tableau suivant le tranche selon ce que le test doit vérifier.
+
 | Situation | Doublure |
 |-----------|----------|
 | Le test vérifie un calcul, la source du prix importe peu | Stub |
@@ -2141,6 +2151,28 @@ Piège des mocks : un test qui vérifie surtout les appels est couplé à l'impl
 Un refactoring qui garde le comportement le casse. Préférez le stub ou le fake quand l'état suffit.
 
 Lecture : [Mocking Business](https://dev.to/mcsee/code-smell-30-mocking-business-3glm), n° 30 de la série Code Smell.
+
+#### Ne mockez pas ce qui ne vous appartient pas
+
+Principe ancien, repris par Hynek Schlawack dans [« Don't Mock What You Don't Own » in 5 Minutes](https://hynek.me/articles/what-to-mock-in-5-mins/) : une doublure remplace un objet du domaine, jamais celui d'une bibliothèque tierce.
+Posséder un objet et posséder son API d'usage sont deux choses distinctes. `sqlite3.Connection` appartient à la bibliothèque standard. `LivreRepository` appartient au domaine.
+
+Dans son exemple, une fonction métier reçoit un client HTTP. Tester le cas « aucun dépôt » demande trois mocks imbriqués qui reproduisent l'API du client (`get`, puis `Response`, puis `json`). L'intention du test se noie dans le décor, et le test casse dès que la bibliothèque change.
+Une façade fine règle le problème : une classe de deux méthodes que le code métier appelle. Le test ne mocke plus qu'un objet, en une ligne, et le code métier devient plus clair.
+
+Dans bookai, cette façade existe : c'est le port `LivreRepository` (bloc 8).
+
+| Test | Doublure | Verdict |
+|------|----------|---------|
+| `EmprunterUnLivre` avec un mock de `sqlite3.Connection` | trois niveaux de mocks sur `execute`, `fetchone`, `Row` | fragile, le test épouse le SQL |
+| `EmprunterUnLivre` avec `LivreRepositoryEnMemoire` | un fake de l'API que nous possédons | lisible, stable |
+| `LivreRepositorySqlite` face à une vraie base | aucune : SQLite en mémoire | la couche mince se teste avec la vraie technologie |
+
+Deux conséquences :
+- l'adaptateur SQLite reste simple (peu de conditions, peu de boucles), puisqu'aucun test unitaire ne le couvre en isolation. Le test de contrat le vérifie contre la vraie base ;
+- Hynek préfère les fakes vérifiés aux mocks. Le fake de `LivreRepository`, qui passe le même test de contrat que l'adaptateur SQLite, en est un.
+
+Le principe est une heuristique. Exception courante : simuler une erreur difficile à provoquer pour de vrai (délai dépassé, base inaccessible). Un double de la bibliothèque tierce se justifie alors, au plus près de l'adaptateur.
 
 ### Test de contrat
 
@@ -2330,6 +2362,17 @@ Martin Fowler distingue deux manières d'écrire un test unitaire ([UnitTest](ht
 
 Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit une frontière (base de données, réseau, fichier).
 
+La définition courante du test unitaire (par exemple [AWS, « Qu'est-ce que les tests d'unités ? »](https://aws.amazon.com/fr/what-is/unit-testing/)) correspond au type solitaire : on teste la plus petite unité de code, de façon isolée, et on remplace par des stubs les bases de données, objets ou communications réseau. Elle propose quatre axes pour choisir les cas de test :
+
+| Axe AWS | Exemple bookai |
+|---------|----------------|
+| contrôles logiques (tous les chemins) | les tranches de remise, la taxe sur le premier livre |
+| contrôles des limites (typique, bord, invalide) | le nombre de livres à la limite de la remise (`NB_LIVRES_SANS_REMISE`) |
+| gestion des erreurs | `Err(LivreAbsent)`, `Err(LivreDejaPresent)` (bloc 8) |
+| contrôles orientés objet (l'état change correctement) | `test_mettre_a_jour_rend_le_livre_modifie` (bloc 10) |
+
+Le test de mutation (blocs 0 et 1) mesure si ces cas existent vraiment : un mutant survivant désigne un axe oublié.
+
 Le choix entre solitaire et social décide des abstractions nécessaires (bloc 8) : un collaborateur qui accepte un test social n'a pas besoin d'interface.
 
 ### Les tests de bookai après refactoring
@@ -2430,21 +2473,9 @@ Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexa
 | Racine de composition | `composition.py` (à la main ou avec un conteneur) |
 | Adaptateur entrant | à créer : une API HTTP ou une ligne de commande |
 
-```mermaid
-flowchart LR
-    API[Adaptateur entrant<br/>HTTP ou CLI] --> DOM
-    subgraph Hexagone
-        DOM[CalculateurDePrix, EmprunterUnLivre<br/>Book, LibraryMember]
-        PORT{{Catalogue}}
-        REPO{{LivreRepository}}
-        DOM --> PORT
-        DOM --> REPO
-    end
-    SQL[CatalogueSqlite] -.-> PORT
-    MEM[CatalogueEnMemoire] -.-> PORT
-    RSQL[LivreRepositorySqlite] -.-> REPO
-    RMEM[LivreRepositoryEnMemoire] -.-> REPO
-```
+![Architecture hexagonale de bookai : le domaine et les ports dans l'hexagone, les adaptateurs à l'extérieur, toutes les dépendances du code vers l'intérieur, la racine de composition en bas](architecture-hexagonale.svg)
+
+Le schéma se lit ainsi : les flèches pleines sont des imports. L'adaptateur entrant importe le cas d'usage, le domaine importe ses ports, et les adaptateurs sortants importent les ports qu'ils implémentent. Aucune flèche ne sort de l'hexagone. Les flèches orange pointillées sont des créations faites à l'exécution par la racine de composition.
 
 Le Repository est le port sortant le plus courant d'une architecture hexagonale : il garde les objets du modèle sans que le domaine connaisse l'infrastructure de persistance.
 `Catalogue` est un port plus étroit, qui répond à une question. Le même schéma s'applique aux deux : port dans le domaine, adaptateurs à l'extérieur,

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 790" role="img" font-family="'Helvetica Neue', Arial, sans-serif" aria-label="Architecture hexagonale de bookai. Au centre, l'hexagone contient le domaine : Book, LibraryMember, CalculateurDePrix. Sur sa frontière, le cas d'usage EmprunterUnLivre à gauche, et les ports Catalogue et LivreRepository à droite. À gauche, l'adaptateur entrant HTTP ou CLI appelle le cas d'usage. À droite, les adaptateurs SQLite et en mémoire implémentent les ports. Toutes les dépendances du code source pointent vers l'hexagone. En bas, la racine de composition crée les adaptateurs et les injecte.">
+<title>Architecture hexagonale de bookai : ports, adaptateurs et sens des dépendances</title>
+<defs>
+<marker id="dk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1e2a4a"/></marker>
+<marker id="or" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker>
+</defs>
+<rect width="1100" height="790" fill="#ffffff"/>
+<text x="550.0" y="38" font-size="26" font-weight="700" fill="#1e2a4a" text-anchor="middle">Architecture hexagonale : les dépendances pointent vers l'hexagone</text>
+<polygon points="550.0,100.0 775.2,230.0 775.2,490.0 550.0,620.0 324.8,490.0 324.8,230.0" fill="#f3f0ff" stroke="#7048e8" stroke-width="4"/>
+<text x="550" y="205" font-size="13" font-weight="700" fill="#7048e8" text-anchor="middle">L'HEXAGONE</text>
+<text x="550" y="222" font-size="11.5" font-weight="400" fill="#7048e8" text-anchor="middle">domaine et ports</text>
+<rect x="440" y="240" width="210" height="250" rx="9" fill="#ffffff" stroke="#7048e8" stroke-width="2"/>
+<text x="545.0" y="370.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle"></text>
+<text x="545" y="270" font-size="14" font-weight="700" fill="#7048e8" text-anchor="middle">DOMAINE</text>
+<text x="545" y="318" font-size="14.5" font-weight="700" fill="#1e2a4a" text-anchor="middle">Book</text>
+<text x="545" y="366" font-size="14.5" font-weight="700" fill="#1e2a4a" text-anchor="middle">LibraryMember</text>
+<text x="545" y="414" font-size="14.5" font-weight="700" fill="#1e2a4a" text-anchor="middle">CalculateurDePrix</text>
+<text x="545" y="460" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">aucun import de sqlite3</text>
+<text x="545" y="475" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">ni de framework web</text>
+<rect x="700" y="255" width="150" height="54" rx="9" fill="#fff" stroke="#7048e8" stroke-width="3"/>
+<text x="775.0" y="279.0" font-size="14" font-weight="700" fill="#7048e8" text-anchor="middle">Catalogue</text>
+<text x="775.0" y="296.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">port (Protocol)</text>
+<rect x="700" y="411" width="150" height="54" rx="9" fill="#fff" stroke="#7048e8" stroke-width="3"/>
+<text x="775.0" y="435.0" font-size="14" font-weight="700" fill="#7048e8" text-anchor="middle">LivreRepository</text>
+<text x="775.0" y="452.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">port (Protocol)</text>
+<rect x="250" y="333" width="150" height="54" rx="9" fill="#fff" stroke="#7048e8" stroke-width="3"/>
+<text x="325.0" y="357.0" font-size="14" font-weight="700" fill="#7048e8" text-anchor="middle">EmprunterUnLivre</text>
+<text x="325.0" y="374.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">cas d'usage</text>
+<line x1="650" y1="282" x2="698" y2="282" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<line x1="650" y1="438" x2="698" y2="438" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<line x1="402" y1="360" x2="438" y2="360" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<text x="674" y="272" font-size="11" font-weight="400" fill="#5b6785" text-anchor="middle">utilise</text>
+<text x="674" y="428" font-size="11" font-weight="400" fill="#5b6785" text-anchor="middle">utilise</text>
+<text x="110" y="262" font-size="12" font-weight="700" fill="#5b6785" text-anchor="middle">ADAPTATEUR ENTRANT</text>
+<text x="110" y="279" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">il appelle l'application</text>
+<rect x="30" y="333" width="160" height="54" rx="9" fill="#f1f3f5" stroke="#5b6785" stroke-width="2"/>
+<text x="110.0" y="357.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle">API HTTP ou CLI</text>
+<text x="110.0" y="374.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">adaptateur</text>
+<line x1="192" y1="360" x2="248" y2="360" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<text x="220" y="350" font-size="11" font-weight="400" fill="#5b6785" text-anchor="middle">appelle</text>
+<text x="982" y="150" font-size="12" font-weight="700" fill="#5b6785" text-anchor="middle">ADAPTATEURS SORTANTS</text>
+<text x="982" y="167" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">ils implémentent les ports</text>
+<rect x="885" y="214" width="195" height="46" rx="9" fill="#f1f3f5" stroke="#5b6785" stroke-width="2"/>
+<text x="982.5" y="242.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle">CatalogueSqlite</text>
+<rect x="885" y="274" width="195" height="46" rx="9" fill="#f1f3f5" stroke="#5b6785" stroke-width="2"/>
+<text x="982.5" y="302.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle">CatalogueEnMemoire</text>
+<rect x="885" y="380" width="195" height="46" rx="9" fill="#f1f3f5" stroke="#5b6785" stroke-width="2"/>
+<text x="982.5" y="408.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle">LivreRepositorySqlite</text>
+<rect x="885" y="440" width="195" height="46" rx="9" fill="#f1f3f5" stroke="#5b6785" stroke-width="2"/>
+<text x="982.5" y="468.0" font-size="14" font-weight="700" fill="#1e2a4a" text-anchor="middle">LivreRepositoryEnMemoire</text>
+<line x1="883" y1="237" x2="852" y2="282" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<line x1="883" y1="297" x2="852" y2="285" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<line x1="883" y1="403" x2="852" y2="435" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<line x1="883" y1="463" x2="852" y2="440" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<rect x="30" y="690" width="1045" height="54" rx="9" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+<text x="552.5" y="714.0" font-size="14" font-weight="700" fill="#b34700" text-anchor="middle">Racine de composition : composition.py</text>
+<text x="552.5" y="731.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">crée les adaptateurs et les injecte dans l'hexagone</text>
+<line x1="110" y1="688" x2="110" y2="393" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<line x1="982" y1="688" x2="982" y2="490" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<line x1="550" y1="688" x2="550" y2="640" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<text x="118" y="560" font-size="11.5" font-weight="400" fill="#b34700" text-anchor="start">crée</text>
+<text x="990" y="600" font-size="11.5" font-weight="400" fill="#b34700" text-anchor="start">crée</text>
+<text x="558" y="666" font-size="11.5" font-weight="400" fill="#b34700" text-anchor="start">injecte</text>
+<line x1="260" y1="768" x2="310" y2="768" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<text x="320" y="772" font-size="12" font-weight="400" fill="#1e2a4a" text-anchor="start">dépendance du code source (import) : toujours vers l'intérieur</text>
+<line x1="700" y1="768" x2="750" y2="768" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<text x="760" y="772" font-size="12" font-weight="400" fill="#b34700" text-anchor="start">création et injection à l'exécution</text>
+</svg>
