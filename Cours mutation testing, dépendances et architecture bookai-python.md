@@ -1312,7 +1312,9 @@ Lecture : [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) (n° 3
 
 ### Ce qui reste légitime
 
-Une instance unique est parfois utile : une connexion, un pool, une configuration.
+Une instance unique est parfois utile : un journal (logger), une configuration, un pool de connexions.
+Ces objets ne portent pas d'état propre à une requête et supportent l'accès concurrent.
+La connexion elle-même fait exception : elle porte une transaction et se partage mal entre threads. Elle est **scoped** (une par requête, comme un `DbContext` en C#), jamais singleton.
 La bonne manière est de **créer l'objet une fois, à la racine de l'application, et de le passer** à ceux qui en ont besoin.
 Le conteneur d'injection de Spring appelle cela le scope `singleton` : l'instance est unique,
 et chaque classe la reçoit en paramètre. Les conteneurs Python offrent la même durée de vie (voir « Racine de composition »).
@@ -1405,7 +1407,7 @@ La règle 3 des règles d'usage l'écarte.
 |----------|-------------|
 | Associer une abstraction à une implémentation | `Catalogue` → `CatalogueSqlite` |
 | Construire les objets d'après les signatures des constructeurs | `CalculateurDePrix(catalogue: Catalogue)` reçoit le `CatalogueSqlite` |
-| Gérer les durées de vie | une seule connexion pour toute l'application, un calculateur par requête ou à chaque demande |
+| Gérer les durées de vie | un journal pour toute l'application, une connexion (et le catalogue et le calculateur qui l'utilisent) par requête, un objet neuf à chaque demande |
 | Substituer une implémentation | `CatalogueEnMemoire` (bloc 10) à la place de `CatalogueSqlite` pour un test |
 
 #### Les durées de vie
@@ -1414,16 +1416,16 @@ Un conteneur décide aussi combien de temps vit chaque objet. La plupart des con
 
 | Durée de vie | Sens | Dans bookai | C# | Spring |
 |--------------|------|-------------|----|--------|
-| **Singleton** | une instance pour toute l'application | la connexion, le catalogue | `AddSingleton` | `singleton` (défaut) |
-| **Scoped** (portée) | une instance par portée, le plus souvent une requête HTTP | un calculateur par requête | `AddScoped` | `request` (web) |
+| **Singleton** | une instance pour toute l'application | le journal (logger), la configuration | `AddSingleton` | `singleton` (défaut) |
+| **Scoped** (portée) | une instance par portée, le plus souvent une requête HTTP | la connexion (contexte de base de données), le catalogue, le calculateur | `AddScoped` | `request` (web) |
 | **Transient** | une instance neuve à chaque demande | un objet sans état, créé à la demande | `AddTransient` | `prototype` |
 
-![Durées de vie : la connexion singleton est créée une fois au démarrage, le calculateur scoped une fois par requête HTTP, l'objet transient à chaque injection](durees-de-vie.svg)
+![Durées de vie : le journal singleton est créé une fois au démarrage, la connexion (contexte de base de données) scoped une fois par requête HTTP, l'objet transient à chaque injection](durees-de-vie.svg)
 
-La connexion (singleton) naît au démarrage de l'application. Le calculateur (scoped) naît à chaque requête et sert tous les objets de cette requête.
+Le journal (singleton) naît au démarrage de l'application. La connexion (scoped), tenue par un contexte de base de données, naît à chaque requête, sert tous les objets de cette requête et se ferme avec elle.
 L'objet sans état (transient) est recréé à chaque injection.
 
-Le `_CONNEXION` global, plus haut, est un choix de durée de vie fait sans le dire. Avec un conteneur, le choix s'écrit en un endroit.
+Le `_CONNEXION` global, plus haut, est un choix de durée de vie fait sans le dire, et le mauvais : une connexion vit le temps d'une requête, pas de l'application. Avec un conteneur, le choix s'écrit en un endroit.
 Un conteneur neuf par test redonne un état propre : l'ISBN `777` ne pose plus de conflit.
 
 ##### Règle de compatibilité des durées de vie
@@ -1447,8 +1449,9 @@ Une violation s'appelle une *captive dependency* (dépendance captive). Le plus 
 
 Dans bookai :
 
-- `CatalogueSqlite` (singleton) ne peut pas recevoir `CalculateurDePrix` (scoped). L'inverse est permis : `CalculateurDePrix` reçoit le catalogue ;
-- si le catalogue a besoin d'une valeur propre à la requête (l'utilisateur courant, une transaction), il la reçoit en paramètre de méthode, jamais par son constructeur.
+- la connexion, `CatalogueSqlite` et `CalculateurDePrix` sont scoped : le calculateur reçoit le catalogue, le catalogue reçoit la connexion, tous trois vivent le temps d'une requête ;
+- le journal (singleton) ne peut pas recevoir la connexion (scoped). L'inverse est permis : le catalogue peut recevoir le journal ;
+- si le journal a besoin d'une valeur propre à la requête (identifiant de requête, utilisateur courant), il la reçoit en paramètre de méthode, jamais par son constructeur.
 
 Remède quand un objet long doit utiliser un objet court : lui passer la donnée en paramètre, ou lui injecter une fabrique qui crée l'objet court à chaque appel.
 ASP.NET Core détecte la violation au démarrage (option `ValidateScopes`). Pour un conteneur Python, consultez sa documentation : sans vérification intégrée, la règle se contrôle à la revue, ou par un test qui construit le conteneur.
@@ -1471,11 +1474,16 @@ Avec `wireup`, la durée de vie se déclare sur chaque fabrique, et le domaine r
 
 ```python
 @injectable(lifetime="singleton")
+def journal() -> logging.Logger:
+    return logging.getLogger("bookai")
+
+
+@injectable(lifetime="scoped")
 def connexion() -> sqlite3.Connection:
-    return sqlite3.connect(":memory:")
+    return sqlite3.connect("bookai.db")
 
 
-@injectable(lifetime="singleton")
+@injectable(lifetime="scoped")
 def catalogue(connexion: sqlite3.Connection) -> Catalogue:
     return CatalogueSqlite(connexion)
 
@@ -1485,12 +1493,12 @@ def calculateur(catalogue: Catalogue) -> CalculateurDePrix:
     return CalculateurDePrix(catalogue)
 
 
-conteneur = wireup.create_sync_container(injectables=[connexion, catalogue, calculateur])
+conteneur = wireup.create_sync_container(injectables=[journal, connexion, catalogue, calculateur])
 with conteneur.enter_scope() as requete:          # une portée par requête HTTP
     prix = requete.get(CalculateurDePrix).total(livres)
 ```
 
-Le catalogue est unique pour l'application. Le calculateur est unique dans une portée et distinct d'une portée à l'autre.
+Le journal est unique pour l'application. La connexion, le catalogue et le calculateur sont uniques dans une portée et distincts d'une portée à l'autre.
 
 #### Les conteneurs en Python
 
@@ -1512,6 +1520,7 @@ Avant d'en adopter une, regardez la date de sa dernière version et les versions
 Avec `dependency-injector`, la racine est une déclaration :
 
 ```python
+import logging
 import sqlite3
 from dependency_injector import containers, providers
 
@@ -1519,9 +1528,10 @@ from dependency_injector import containers, providers
 class Application(containers.DeclarativeContainer):
     config = providers.Configuration()
 
-    connexion = providers.Singleton(sqlite3.connect, config.chemin)         # une seule connexion
-    catalogue = providers.Singleton(CatalogueSqlite, connexion)
-    calculateur = providers.Factory(CalculateurDePrix, catalogue)           # un calculateur neuf à chaque appel
+    journal = providers.Singleton(logging.getLogger, "bookai")              # un seul journal
+    connexion = providers.ContextLocalSingleton(sqlite3.connect, config.chemin)   # une connexion par contexte (requête)
+    catalogue = providers.ContextLocalSingleton(CatalogueSqlite, connexion)
+    calculateur = providers.ContextLocalSingleton(CalculateurDePrix, catalogue)
 
 
 application = Application()
@@ -1534,20 +1544,24 @@ calculateur = application.calculateur()
 Avec `punq`, le conteneur lit les annotations de type de `__init__`. Il suffit de dire quelle classe répond à quelle abstraction :
 
 ```python
+import logging
 import punq
 import sqlite3
 
 
 def creer_conteneur(chemin: str = ":memory:") -> punq.Container:
     conteneur = punq.Container()
-    conteneur.register(sqlite3.Connection, factory=lambda: sqlite3.connect(chemin), scope=punq.Scope.singleton)
-    conteneur.register(Catalogue, CatalogueSqlite, scope=punq.Scope.singleton)
+    conteneur.register(logging.Logger, instance=logging.getLogger("bookai"))      # singleton : une instance enregistrée
+    conteneur.register(sqlite3.Connection, factory=lambda: sqlite3.connect(chemin))   # transient : une connexion par résolution
+    conteneur.register(Catalogue, CatalogueSqlite)
     conteneur.register(CalculateurDePrix)
     return conteneur
 
 
 calculateur = creer_conteneur().resolve(CalculateurDePrix)
 ```
+
+`punq` n'a pas de portée : la connexion est transient, et résoudre le calculateur une fois par requête donne une connexion par requête.
 
 Pour un test, on inscrit une autre implémentation de l'abstraction. La dernière inscription l'emporte :
 
@@ -1577,7 +1591,7 @@ que dans la racine de composition et dans l'adaptateur.
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
 4. Réécrivez `composition.py` avec `dependency-injector` ou `punq`. Inscrivez ensuite `CatalogueEnMemoire` à la place de `CatalogueSqlite`.
    Quelle ligne change ? Quelle classe du domaine change ?
-5. Choisissez une durée de vie (singleton, scoped, transient) pour la connexion, `CatalogueSqlite` et `CalculateurDePrix`. Justifiez.
+5. Choisissez une durée de vie (singleton, scoped, transient) pour le journal, la connexion, `CatalogueSqlite` et `CalculateurDePrix`. Justifiez.
    Que se passe-t-il si un singleton détient un objet scoped ?
 
 ## 8 - Abstractions et Repository
