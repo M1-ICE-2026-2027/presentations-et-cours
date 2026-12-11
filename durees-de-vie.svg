@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 700" role="img" font-family="'Helvetica Neue', Arial, sans-serif" aria-label="Durées de vie d'un objet injecté : la connexion singleton est créée une fois au démarrage, le calculateur scoped une fois par requête HTTP, l'objet transient à chaque injection.">
+<title>Durées de vie : singleton, scoped, transient</title>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6785"/></marker></defs>
+<rect width="1040" height="700" fill="#ffffff"/>
+<text x="520.0" y="40" font-size="26" font-weight="700" fill="#1e2a4a" text-anchor="middle">Durées de vie des objets injectés</text>
+<rect x="30" y="70" width="270" height="30" fill="#3b5bdb"/>
+<text x="45" y="91" font-size="14" font-weight="700" fill="#fff">Durée de vie</text><text x="175" y="91" font-size="14" font-weight="700" fill="#fff">Dans bookai</text>
+<rect x="30" y="100" width="270" height="30" fill="#f8f9fc" stroke="#d0d6e6"/>
+<circle cx="46" cy="115" r="5" fill="#c92a2a"/>
+<text x="58" y="120" font-size="14" fill="#1e2a4a">Singleton</text><text x="175" y="120" font-size="14" fill="#1e2a4a">Connexion</text>
+<rect x="30" y="130" width="270" height="30" fill="#f8f9fc" stroke="#d0d6e6"/>
+<circle cx="46" cy="145" r="5" fill="#3b5bdb"/>
+<text x="58" y="150" font-size="14" fill="#1e2a4a">Scoped</text><text x="175" y="150" font-size="14" fill="#1e2a4a">Calculateur</text>
+<rect x="30" y="160" width="270" height="30" fill="#f8f9fc" stroke="#d0d6e6"/>
+<circle cx="46" cy="175" r="5" fill="#495057"/>
+<text x="58" y="180" font-size="14" fill="#1e2a4a">Transient</text><text x="175" y="180" font-size="14" fill="#1e2a4a">Objet sans état</text>
+<text x="330" y="86" font-size="13" fill="#5b6785">Le conteneur décide quand créer chaque objet.</text>
+<text x="330" y="106" font-size="13" fill="#5b6785">Le domaine ignore ce choix : il reçoit ses dépendances.</text>
+<rect x="335" y="150" width="130" height="30" rx="7" fill="#fff3bf" stroke="#e8b923"/>
+<text x="400" y="170" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Contrôleur</text>
+<line x1="400" y1="182" x2="400" y2="680" stroke="#adb5bd" stroke-dasharray="7 6"/>
+<rect x="535" y="150" width="130" height="30" rx="7" fill="#e5dbff" stroke="#9775fa"/>
+<text x="600" y="170" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Objet A</text>
+<line x1="600" y1="182" x2="600" y2="680" stroke="#adb5bd" stroke-dasharray="7 6"/>
+<rect x="715" y="150" width="130" height="30" rx="7" fill="#e5dbff" stroke="#9775fa"/>
+<text x="780" y="170" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Objet B</text>
+<line x1="780" y1="182" x2="780" y2="680" stroke="#adb5bd" stroke-dasharray="7 6"/>
+<rect x="895" y="150" width="130" height="30" rx="7" fill="#e5dbff" stroke="#9775fa"/>
+<text x="960" y="170" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Objet N</text>
+<line x1="960" y1="182" x2="960" y2="680" stroke="#adb5bd" stroke-dasharray="7 6"/>
+<rect x="30" y="213" width="150" height="44" rx="10" fill="#ffe3e3" stroke="#c92a2a" stroke-width="1.5"/>
+<text x="105" y="231.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Connexion</text>
+<text x="105" y="247.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">(Singleton)</text>
+<rect x="200" y="205" width="44" height="22" rx="5" fill="#fff" stroke="#c92a2a" stroke-width="1.5"/>
+<text x="222" y="220" font-size="12" font-weight="700" fill="#c92a2a" text-anchor="middle">NEW</text>
+<line x1="200" y1="235" x2="1030" y2="235" stroke="#c92a2a" stroke-width="4"/>
+<rect x="200" y="241" width="215" height="22" rx="4" fill="#ffe3e3" stroke="#c92a2a" stroke-opacity="0.5"/>
+<text x="208" y="256" font-size="12" fill="#1e2a4a">Créée au démarrage de l'application</text>
+<line x1="248" y1="290" x2="248" y2="460" stroke="#1e2a4a" stroke-width="4"/>
+<line x1="238" y1="290" x2="258" y2="290" stroke="#1e2a4a" stroke-width="4"/><line x1="238" y1="460" x2="258" y2="460" stroke="#1e2a4a" stroke-width="4"/>
+<text x="230" y="380" font-size="14" font-weight="600" fill="#1e2a4a" text-anchor="end" transform="rotate(-90 230 380)">Requête 1</text>
+<rect x="30" y="308" width="150" height="44" rx="10" fill="#dbe4ff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="105" y="326.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Calculateur</text>
+<text x="105" y="342.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">(Scoped)</text>
+<rect x="270" y="300" width="44" height="22" rx="5" fill="#fff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="292" y="315" font-size="12" font-weight="700" fill="#3b5bdb" text-anchor="middle">NEW</text>
+<line x1="270" y1="330" x2="1030" y2="330" stroke="#3b5bdb" stroke-width="4"/>
+<rect x="270" y="336" width="245" height="22" rx="4" fill="#dbe4ff" stroke="#3b5bdb" stroke-opacity="0.5"/>
+<text x="278" y="351" font-size="12" fill="#1e2a4a">Créé à chaque requête HTTP</text>
+<rect x="30" y="393" width="150" height="44" rx="10" fill="#f1f3f5" stroke="#495057" stroke-width="1.5"/>
+<text x="105" y="411.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Objet sans état</text>
+<text x="105" y="427.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">(Transient)</text>
+<rect x="338" y="383" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="360" y="398" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="338" y1="415" x2="462" y2="415" stroke="#495057" stroke-width="4"/>
+<rect x="538" y="383" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="560" y="398" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="538" y1="415" x2="662" y2="415" stroke="#495057" stroke-width="4"/>
+<rect x="718" y="383" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="740" y="398" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="718" y1="415" x2="842" y2="415" stroke="#495057" stroke-width="4"/>
+<rect x="898" y="383" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="920" y="398" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="898" y1="415" x2="1022" y2="415" stroke="#495057" stroke-width="4"/>
+<line x1="248" y1="495" x2="248" y2="665" stroke="#1e2a4a" stroke-width="4"/>
+<line x1="238" y1="495" x2="258" y2="495" stroke="#1e2a4a" stroke-width="4"/><line x1="238" y1="665" x2="258" y2="665" stroke="#1e2a4a" stroke-width="4"/>
+<text x="230" y="585" font-size="14" font-weight="600" fill="#1e2a4a" text-anchor="end" transform="rotate(-90 230 585)">Requête 2</text>
+<rect x="30" y="513" width="150" height="44" rx="10" fill="#dbe4ff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="105" y="531.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Calculateur</text>
+<text x="105" y="547.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">(Scoped)</text>
+<rect x="270" y="505" width="44" height="22" rx="5" fill="#fff" stroke="#3b5bdb" stroke-width="1.5"/>
+<text x="292" y="520" font-size="12" font-weight="700" fill="#3b5bdb" text-anchor="middle">NEW</text>
+<line x1="270" y1="535" x2="1030" y2="535" stroke="#3b5bdb" stroke-width="4"/>
+<rect x="270" y="541" width="245" height="22" rx="4" fill="#dbe4ff" stroke="#3b5bdb" stroke-opacity="0.5"/>
+<text x="278" y="556" font-size="12" fill="#1e2a4a">Créé à chaque requête HTTP</text>
+<rect x="30" y="598" width="150" height="44" rx="10" fill="#f1f3f5" stroke="#495057" stroke-width="1.5"/>
+<text x="105" y="616.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">Objet sans état</text>
+<text x="105" y="632.0" font-size="13" font-weight="600" fill="#1e2a4a" text-anchor="middle">(Transient)</text>
+<rect x="338" y="588" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="360" y="603" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="338" y1="620" x2="462" y2="620" stroke="#495057" stroke-width="4"/>
+<rect x="538" y="588" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="560" y="603" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="538" y1="620" x2="662" y2="620" stroke="#495057" stroke-width="4"/>
+<rect x="718" y="588" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="740" y="603" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="718" y1="620" x2="842" y2="620" stroke="#495057" stroke-width="4"/>
+<rect x="898" y="588" width="44" height="22" rx="5" fill="#fff" stroke="#495057" stroke-width="1.5"/>
+<text x="920" y="603" font-size="12" font-weight="700" fill="#495057" text-anchor="middle">NEW</text>
+<line x1="898" y1="620" x2="1022" y2="620" stroke="#495057" stroke-width="4"/>
+<text x="520.0" y="696" font-size="12" fill="#5b6785" text-anchor="middle">NEW : instanciation par le conteneur. Une ligne continue : l'objet reste vivant et partagé.</text>
+</svg>
