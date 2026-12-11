@@ -1852,7 +1852,8 @@ def _en_livre(isbn: str, titre: str, auteur: str, annee: int, disponible: int) -
 L'adaptateur est le seul endroit qui connaît le schéma, le SQL et la correspondance entre une ligne et un objet (`_en_livre`).
 Il traduit les erreurs techniques en valeurs : `sqlite3.IntegrityError` devient `Err(LivreDejaPresent)`, toute autre `sqlite3.Error` devient `Err(PersistanceIndisponible)`.
 Le domaine ne voit jamais `sqlite3`, ni une exception de `sqlite3`.
-La création de la table sort du constructeur, qui ne fait plus rien d'autre que ranger la connexion : `creer_schema` rend elle aussi un `Resultat`, et la racine de composition l'appelle au démarrage.
+La création de la table sort du constructeur, qui ne fait plus rien d'autre que ranger la connexion : `creer_schema` rend elle aussi un `Resultat`.
+La racine de composition (`creer_repository` dans la branche) l'appelle au démarrage. Une base inaccessible y arrête le programme, car l'application ne peut pas démarrer sans elle.
 Une ligne corrompue qui romprait un invariant de `Book` reste une exception : c'est un défaut des données ou du programme, pas un cas attendu (bloc 3).
 
 #### Le cas d'usage qui reçoit le repository
@@ -1870,8 +1871,8 @@ class EmprunterUnLivre:
         return self._livres.mettre_a_jour(livre)
 ```
 
-La racine de composition choisit l'adaptateur : `EmprunterUnLivre(LivreRepositorySqlite(connexion))` à la main,
-ou `conteneur.register(LivreRepository, LivreRepositorySqlite)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
+La racine de composition choisit l'adaptateur et crée le schéma : `EmprunterUnLivre(creer_repository(connexion))` à la main,
+ou `conteneur.register(LivreRepository, factory=...)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
 
 L'erreur de `trouver` traverse `and_then` sans exécuter l'emprunt (bloc 3) : le cas d'usage n'a ni `if`, ni `try`. Il rend le livre emprunté, tel que le dépôt l'a enregistré.
 
