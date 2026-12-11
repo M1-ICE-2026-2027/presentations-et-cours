@@ -1212,7 +1212,8 @@ Pour chaque collaborateur de `calculator()`, dites si un test solitaire et un te
 - injecter une dépendance par le constructeur ;
 - placer la construction à un seul endroit ;
 - expliquer pourquoi le Singleton est un anti-patron ;
-- distinguer le Singleton du cycle de vie géré par un conteneur.
+- distinguer le Singleton du cycle de vie géré par un conteneur ;
+- situer la bibliothèque d'injection : elle se configure dans la racine de composition, nulle part ailleurs.
 
 ### Injection de dépendances
 
@@ -1242,7 +1243,8 @@ Les formes d'injection :
 | Par paramètre de méthode | dépendance propre à un seul appel |
 | Par attribut (setter) | à éviter : l'objet existe dans un état incomplet |
 
-Python n'a pas besoin d'un conteneur d'injection pour démarrer. Un simple assemblage à la main suffit.
+Python n'a pas besoin d'un conteneur d'injection pour démarrer : un assemblage à la main suffit.
+Passé quelques classes, une bibliothèque prend le relais (voir « Racine de composition »).
 
 ### Le Singleton, vu dans bookai
 
@@ -1271,7 +1273,7 @@ Lecture : [Singletons](https://dev.to/mcsee/code-smell-32-singletons-1ka) (n° 3
 Une instance unique est parfois utile : une connexion, un pool, une configuration.
 La bonne manière est de **créer l'objet une fois, à la racine de l'application, et de le passer** à ceux qui en ont besoin.
 Le conteneur d'injection de Spring appelle cela le scope `singleton` : l'instance est unique,
-et chaque classe la reçoit en paramètre.
+et chaque classe la reçoit en paramètre. Les conteneurs Python offrent la même durée de vie (voir « Racine de composition »).
 Le tableau du [cours détaillé](Cours%20détaillé%20ICE%20Patrons%20architectures%20et%20test.md) le reprend (chapitre 3).
 
 ### Factory
@@ -1286,7 +1288,12 @@ def creer_catalogue(chemin: str = ":memory:") -> CatalogueSqlite:
 
 ### Racine de composition
 
-Un seul endroit assemble les objets de l'application. On l'appelle la **racine de composition**.
+Un seul endroit assemble les objets de l'application. On l'appelle la **racine de composition**
+(*composition root*, expression de Mark Seemann : [article](https://blog.ploeh.dk/2011/07/28/CompositionRoot/)).
+Elle se trouve au plus près du point d'entrée : le `main`, le démarrage de l'API, le script.
+C'est le seul endroit qui sait que le `Catalogue` est un `CatalogueSqlite`. Les autres modules ne l'importent pas.
+
+#### L'assemblage à la main
 
 ```python
 def creer_calculateur(chemin: str = ":memory:") -> CalculateurDePrix:
@@ -1299,9 +1306,103 @@ def creer_calculateur(chemin: str = ":memory:") -> CalculateurDePrix:
 Règle de lecture : le mot `sqlite3` n'apparaît que dans la fabrique et dans l'adaptateur.
 Le calcul de prix ne le connaît plus.
 
+Pour trois objets, ce code suffit. Il montre ce qu'un conteneur automatise : construire chaque objet dans le bon ordre
+et lui donner ses collaborateurs. Une application réelle compte des dizaines de classes, des durées de vie différentes,
+des variantes de test et de production. Passé quelques classes, on n'écrit plus cet assemblage à la main.
+La racine de composition est l'endroit où l'on fait intervenir une **bibliothèque d'injection de dépendances**, appelée *conteneur*.
+
+#### Ce que fait un conteneur
+
+| Fonction | Dans bookai |
+|----------|-------------|
+| Associer une abstraction à une implémentation | `Catalogue` → `CatalogueSqlite` |
+| Construire les objets d'après les signatures des constructeurs | `CalculateurDePrix(catalogue: Catalogue)` reçoit le `CatalogueSqlite` |
+| Gérer les durées de vie | une seule connexion pour toute l'application (singleton), un calculateur neuf à chaque demande |
+| Substituer une implémentation | `CatalogueEnMemoire` à la place de `CatalogueSqlite` pour un test |
+
+Le conteneur de Spring (`@Configuration`, `@Bean`, scope `singleton`) joue ce rôle en Java. Python en possède plusieurs.
+
+#### Les conteneurs en Python
+
+| Bibliothèque | Principe | À savoir |
+|--------------|----------|----------|
+| [`dependency-injector`](https://python-dependency-injector.ets-labs.org/) | conteneur déclaratif : fournisseurs `Singleton`, `Factory`, `Configuration` | le plus connu ; `override` pour substituer un fournisseur ; le décorateur `@inject` avec `Provide[...]` lie une fonction au conteneur, à réserver aux points d'entrée |
+| [`injector`](https://github.com/python-injector/injector) | inspiré de Guice (Java) : `Module`, `@provider`, `singleton` | une classe construite automatiquement doit porter `@inject` sur son `__init__` ; les méthodes `@provider` évitent ce décorateur |
+| [`punq`](https://github.com/bobthemighty/punq) | minimal : `register` et `resolve` | construit les objets d'après les annotations de type, sans décorateur dans les classes |
+| [`wireup`](https://github.com/maldoinc/wireup) | `@injectable` sur des fonctions-fabriques ou des classes | résolution par annotations de type |
+| [`dishka`](https://github.com/reagento/dishka) | `Provider`, `@provide`, portées explicites (`APP`, `REQUEST`, …) | utile quand certains objets vivent le temps d'une requête |
+| [`lagom`](https://github.com/meadsteve/lagom) | `Container`, `Singleton` | |
+| `Depends` de [FastAPI](https://fastapi.tiangolo.com/tutorial/dependencies/) | injection intégrée au framework, une fonction par dépendance | `app.dependency_overrides` pour substituer ; les fonctions `Depends` forment la racine de composition de l'API (bloc 12) |
+
+D'autres existent (`inject`, `that-depends`, `aioinject`). `pinject` (Google) n'a pas reçu de version depuis 2019.
+Avant d'en adopter une, regardez la date de sa dernière version et les versions de Python prises en charge.
+
+#### La même racine avec un conteneur
+
+Avec `dependency-injector`, la racine est une déclaration :
+
+```python
+import sqlite3
+from dependency_injector import containers, providers
+
+
+class Application(containers.DeclarativeContainer):
+    config = providers.Configuration()
+
+    connexion = providers.Singleton(sqlite3.connect, config.chemin)         # une seule connexion
+    catalogue = providers.Singleton(CatalogueSqlite, connexion)
+    calculateur = providers.Factory(CalculateurDePrix, catalogue)           # un calculateur neuf à chaque appel
+
+
+application = Application()
+application.config.chemin.from_value(":memory:")
+for isbn, prix in (("111", "12.50"), ("222", "9.90"), ("333", "15.00")):
+    application.catalogue().ajouter_livre(isbn, Decimal(prix))
+calculateur = application.calculateur()
+```
+
+Avec `punq`, le conteneur lit les annotations de type de `__init__`. Il suffit de dire quelle classe répond à quelle abstraction :
+
+```python
+import punq
+import sqlite3
+
+
+def creer_conteneur(chemin: str = ":memory:") -> punq.Container:
+    conteneur = punq.Container()
+    conteneur.register(sqlite3.Connection, factory=lambda: sqlite3.connect(chemin), scope=punq.Scope.singleton)
+    conteneur.register(Catalogue, CatalogueSqlite, scope=punq.Scope.singleton)
+    conteneur.register(CalculateurDePrix)
+    return conteneur
+
+
+calculateur = creer_conteneur().resolve(CalculateurDePrix)
+```
+
+Pour un test, on inscrit une autre implémentation de l'abstraction. La dernière inscription l'emporte :
+
+```python
+conteneur = creer_conteneur()
+conteneur.register(Catalogue, CatalogueEnMemoire)
+calculateur = conteneur.resolve(CalculateurDePrix)      # reçoit le catalogue en mémoire
+```
+
+`CalculateurDePrix` garde son constructeur ordinaire et ignore la bibliothèque. Le mot `sqlite3` n'apparaît toujours
+que dans la racine de composition et dans l'adaptateur.
+
+#### Règles d'usage
+
+1. Le conteneur se configure dans la racine de composition. Seuls elle et le point d'entrée l'importent.
+2. Les classes du domaine gardent un constructeur ordinaire. Un décorateur de la bibliothèque dans le domaine le lie à elle.
+3. Aucune classe ne demande ses collaborateurs au conteneur (`conteneur.resolve(Catalogue)` dans une méthode).
+   Cette pratique s'appelle le *Service Locator*. Elle ramène une dépendance cachée (bloc 6) et un accès global.
+4. Le conteneur a un coût : une dépendance de plus, une résolution faite à l'exécution, des messages d'erreur propres à la bibliothèque
+   quand une liaison manque. Le test d'assemblage du bloc 11 garde son intérêt : il construit le graphe réel.
+5. Pour trois objets, l'assemblage à la main reste le bon choix. Les exercices de ce cours le gardent.
+
 ```mermaid
 flowchart LR
-    COMP[composition.py] -->|crée| CALC[CalculateurDePrix]
+    COMP[composition.py<br/>à la main ou conteneur] -->|crée| CALC[CalculateurDePrix]
     COMP -->|crée| CATS[CatalogueSqlite]
     COMP -->|injecte| CALC
     CALC -->|utilise| CATP{{Catalogue}}
@@ -1313,6 +1414,8 @@ flowchart LR
 1. Appliquez l'injection : supprimez `_CONNEXION` globale, passez la connexion à `CatalogueSqlite`.
 2. Relancez `mutmut run`. L'ISBN `777` peut-il être inséré dans deux tests ? Pourquoi ?
 3. Cherchez un autre Singleton caché dans un projet que vous connaissez (journal, configuration, horloge).
+4. Réécrivez `composition.py` avec `dependency-injector` ou `punq`. Inscrivez ensuite `CatalogueEnMemoire` à la place de `CatalogueSqlite`.
+   Quelle ligne change ? Quelle classe du domaine change ?
 
 ## 8 - Abstractions
 
@@ -1698,7 +1801,7 @@ Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexa
 | Domaine | `Book`, `LibraryMember`, `CalculateurDePrix` |
 | Port sortant | `Catalogue` (`Protocol`) |
 | Adaptateurs sortants | `CatalogueSqlite`, `CatalogueEnMemoire` |
-| Racine de composition | `composition.py` |
+| Racine de composition | `composition.py` (à la main ou avec un conteneur) |
 | Adaptateur entrant | à créer : une API HTTP ou une ligne de commande |
 
 ```mermaid
@@ -1800,6 +1903,8 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 8. La cohésion se lit dans deux tableaux : méthode / attribut, puis méthode / dépendances extérieures. Le premier seul peut faire paraître cohésive une classe qui ne l'est pas.
 9. Les dépendances cachées sont les plus coûteuses : elles n'apparaissent pas dans les signatures.
 10. L'injection de dépendances par le constructeur, une fabrique et une racine de composition suffisent pour commencer.
+    Au-delà de quelques classes, la racine de composition accueille un conteneur (`dependency-injector`, `punq`, `injector`, `wireup`, `dishka`, `Depends` de FastAPI).
+    Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
 12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
 13. Un test de contrat garde le fake honnête.
