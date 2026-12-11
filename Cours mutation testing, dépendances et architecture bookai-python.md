@@ -1338,7 +1338,9 @@ Un conteneur d'injection reprend ce rôle : un fournisseur `Factory` ou `Singlet
 
 Un seul endroit assemble les objets de l'application. On l'appelle la **racine de composition**
 (*composition root*, expression de Mark Seemann : [article](https://blog.ploeh.dk/2011/07/28/CompositionRoot/)).
-Elle se trouve au plus près du point d'entrée : le `main`, le démarrage de l'API, le script.
+Dans la plupart des applications, la racine de composition est le point d'entrée lui-même : le `main`, le script de démarrage,
+ou la phase de démarrage du framework (création de l'application FastAPI, `lifespan`, fabrique d'application). Il supervise tout le *bootup* : lecture de la configuration, création des adaptateurs, câblage, lancement.
+Une classe ou un module dédié (`composition.py` dans bookai) sert à garder le point d'entrée court, et le point d'entrée l'appelle.
 C'est le seul endroit qui sait que le `Catalogue` est un `CatalogueSqlite`. Les autres modules ne l'importent pas.
 
 #### L'assemblage à la main
@@ -1578,7 +1580,7 @@ que dans la racine de composition et dans l'adaptateur.
 
 #### Règles d'usage
 
-1. Le conteneur se configure dans la racine de composition. Seuls elle et le point d'entrée l'importent.
+1. Le conteneur se configure dans la racine de composition, c'est-à-dire au démarrage de l'application. Aucun autre module ne l'importe.
 2. Les classes du domaine gardent un constructeur ordinaire. Un décorateur de la bibliothèque dans le domaine le lie à elle.
 3. Aucune classe ne demande ses collaborateurs au conteneur (`conteneur.resolve(Catalogue)` dans une méthode).
    Cette pratique s'appelle le *Service Locator* (en C#, `IServiceProvider` injecté dans une classe métier). Elle ramène une dépendance cachée (bloc 6) et un accès global.
@@ -2470,7 +2472,7 @@ Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexa
 | Domaine | `Book`, `LibraryMember`, `CalculateurDePrix`, cas d'usage `EmprunterUnLivre` |
 | Ports sortants | `Catalogue` (une question : le prix), `LivreRepository` (CRUD sur les `Book`), tous deux des `Protocol` |
 | Adaptateurs sortants | `CatalogueSqlite`, `CatalogueEnMemoire`, `LivreRepositorySqlite`, `LivreRepositoryEnMemoire` |
-| Racine de composition | `composition.py` (à la main ou avec un conteneur) |
+| Racine de composition | le point d'entrée (`main`, démarrage du framework) ; dans bookai, il délègue à `composition.py` (à la main ou avec un conteneur) |
 | Adaptateur entrant | à créer : une API HTTP ou une ligne de commande |
 
 ![Architecture hexagonale de bookai : le domaine et les ports dans l'hexagone, les adaptateurs à l'extérieur, toutes les dépendances du code vers l'intérieur, la racine de composition en bas](architecture-hexagonale.svg)

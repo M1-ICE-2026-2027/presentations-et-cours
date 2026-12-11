@@ -88,7 +88,7 @@ for y in (403, 463):
     arrow(883, y, 852, 435 if y < 420 else 440)
 
 # Racine de composition
-box(30, 690, 1045, 54, "Racine de composition : composition.py", "crée les adaptateurs et les injecte dans l'hexagone", "#fff4e6", ORANGE, "#b34700")
+box(30, 690, 1045, 54, "Racine de composition : le point d'entrée (main, démarrage du framework)", "supervise le bootup : crée les adaptateurs et les injecte dans l'hexagone", "#fff4e6", ORANGE, "#b34700")
 arrow(110, 688, 110, 393, ORANGE, "or", True, 2.5)
 arrow(982, 688, 982, 490, ORANGE, "or", True, 2.5)
 arrow(550, 688, 550, 640, ORANGE, "or", True, 2.5)

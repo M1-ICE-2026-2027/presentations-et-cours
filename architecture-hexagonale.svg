@@ -53,8 +53,8 @@
 <line x1="883" y1="403" x2="852" y2="435" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
 <line x1="883" y1="463" x2="852" y2="440" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
 <rect x="30" y="690" width="1045" height="54" rx="9" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
-<text x="552.5" y="714.0" font-size="14" font-weight="700" fill="#b34700" text-anchor="middle">Racine de composition : composition.py</text>
-<text x="552.5" y="731.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">crée les adaptateurs et les injecte dans l'hexagone</text>
+<text x="552.5" y="714.0" font-size="14" font-weight="700" fill="#b34700" text-anchor="middle">Racine de composition : le point d'entrée (main, démarrage du framework)</text>
+<text x="552.5" y="731.0" font-size="11.5" font-weight="400" fill="#5b6785" text-anchor="middle">supervise le bootup : crée les adaptateurs et les injecte dans l'hexagone</text>
 <line x1="110" y1="688" x2="110" y2="393" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
 <line x1="982" y1="688" x2="982" y2="490" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
 <line x1="550" y1="688" x2="550" y2="640" stroke="#e8590c" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#or)"/>
