@@ -22,7 +22,7 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | | Pause |
 | 6 | Dépendances |
 | 7 | Injection de dépendances, Factory, Singleton |
-| 8 | Abstractions |
+| 8 | Abstractions et Repository |
 | 9 | Découplage |
 | | Pause |
 | 10 | Testabilité : bouchons, espions, mocks, fakes, Testcontainers |
@@ -30,9 +30,9 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | 12 | Architecture hexagonale et VSA |
 
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
-Les extraits de code des blocs 7 à 11 forment un seul refactoring. Ils ont été exécutés ensemble :
-`ruff`, `pyright` en mode strict et `pytest` (28 tests) passent.
-Les extraits des blocs 2, 3 et 4 ont été exécutés à part, avec les mêmes outils.
+Les extraits de code des blocs 7 à 11 forment un seul refactoring. Ils ont été exécutés ensemble avec
+`ruff`, `pyright` en mode strict et `pytest`.
+Les extraits des blocs 2, 3 et 4, ceux du Repository (blocs 8, 10 et 12) et ceux des conteneurs d'injection (bloc 7) ont été exécutés à part, avec les mêmes outils.
 
 ## 0 - Ouverture et point de départ
 
@@ -1235,6 +1235,8 @@ class CalculateurDePrix:
         self._catalogue = catalogue
 ```
 
+`Catalogue` désigne ici le rôle attendu. Le bloc 8 le définit avec un `Protocol`.
+
 Les formes d'injection :
 
 | Forme | Usage |
@@ -1259,7 +1261,7 @@ _CONNEXION = sqlite3.connect(":memory:")       # Singleton déguisé
 
 | Problème | Preuve dans bookai |
 |----------|--------------------|
-| État partagé entre les tests | l'ISBN `777` insère une fois, la deuxième exécution échoue |
+| État partagé entre les tests | l'ISBN `777` ne s'insère qu'une fois : la deuxième exécution échoue |
 | Dépendance cachée | la signature de `prix_du_livre` ne mentionne pas la connexion |
 | Ordre d'exécution | un test peut dépendre de l'ajout fait par un autre |
 | Parallélisme | une connexion SQLite partagée entre threads pose problème |
@@ -1286,6 +1288,8 @@ def creer_catalogue(chemin: str = ":memory:") -> CatalogueSqlite:
     return CatalogueSqlite(sqlite3.connect(chemin))
 ```
 
+Un conteneur d'injection reprend ce rôle : un fournisseur `Factory` ou `Singleton` est une fabrique déclarée (voir « Racine de composition »).
+
 ### Racine de composition
 
 Un seul endroit assemble les objets de l'application. On l'appelle la **racine de composition**
@@ -1306,6 +1310,15 @@ def creer_calculateur(chemin: str = ":memory:") -> CalculateurDePrix:
 Règle de lecture : le mot `sqlite3` n'apparaît que dans la fabrique et dans l'adaptateur.
 Le calcul de prix ne le connaît plus.
 
+```mermaid
+flowchart LR
+    COMP[composition.py<br/>à la main ou conteneur] -->|crée| CALC[CalculateurDePrix]
+    COMP -->|crée| CATS[CatalogueSqlite]
+    COMP -->|injecte| CALC
+    CALC -->|utilise| CATP{{Catalogue}}
+    CATS -.->|convient à| CATP
+```
+
 Pour trois objets, ce code suffit. Il montre ce qu'un conteneur automatise : construire chaque objet dans le bon ordre
 et lui donner ses collaborateurs. Une application réelle compte des dizaines de classes, des durées de vie différentes,
 des variantes de test et de production. Passé quelques classes, on n'écrit plus cet assemblage à la main.
@@ -1318,7 +1331,7 @@ La racine de composition est l'endroit où l'on fait intervenir une **bibliothè
 | Associer une abstraction à une implémentation | `Catalogue` → `CatalogueSqlite` |
 | Construire les objets d'après les signatures des constructeurs | `CalculateurDePrix(catalogue: Catalogue)` reçoit le `CatalogueSqlite` |
 | Gérer les durées de vie | une seule connexion pour toute l'application (singleton), un calculateur neuf à chaque demande |
-| Substituer une implémentation | `CatalogueEnMemoire` à la place de `CatalogueSqlite` pour un test |
+| Substituer une implémentation | `CatalogueEnMemoire` (bloc 10) à la place de `CatalogueSqlite` pour un test |
 
 Le conteneur de Spring (`@Configuration`, `@Bean`, scope `singleton`) joue ce rôle en Java. Python en possède plusieurs.
 
@@ -1398,16 +1411,7 @@ que dans la racine de composition et dans l'adaptateur.
    Cette pratique s'appelle le *Service Locator*. Elle ramène une dépendance cachée (bloc 6) et un accès global.
 4. Le conteneur a un coût : une dépendance de plus, une résolution faite à l'exécution, des messages d'erreur propres à la bibliothèque
    quand une liaison manque. Le test d'assemblage du bloc 11 garde son intérêt : il construit le graphe réel.
-5. Pour trois objets, l'assemblage à la main reste le bon choix. Les exercices de ce cours le gardent.
-
-```mermaid
-flowchart LR
-    COMP[composition.py<br/>à la main ou conteneur] -->|crée| CALC[CalculateurDePrix]
-    COMP -->|crée| CATS[CatalogueSqlite]
-    COMP -->|injecte| CALC
-    CALC -->|utilise| CATP{{Catalogue}}
-    CATS -.->|convient à| CATP
-```
+5. Pour trois objets, l'assemblage à la main reste le bon choix. Le code des blocs 8 à 12 le garde.
 
 ### Exercices
 
@@ -1417,12 +1421,14 @@ flowchart LR
 4. Réécrivez `composition.py` avec `dependency-injector` ou `punq`. Inscrivez ensuite `CatalogueEnMemoire` à la place de `CatalogueSqlite`.
    Quelle ligne change ? Quelle classe du domaine change ?
 
-## 8 - Abstractions
+## 8 - Abstractions et Repository
 
 ### Objectifs
 
 - écrire une abstraction minimale avec `Protocol` ;
 - appliquer l'inversion des dépendances (DIP) ;
+- ranger les opérations CRUD des objets du modèle derrière un Repository ;
+- distinguer un Repository d'un port étroit ;
 - reconnaître une abstraction prématurée.
 
 ### Le besoin, rien de plus
@@ -1464,6 +1470,164 @@ La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
 Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 3 a montré comment l'écrire dans la signature ;
 le code des blocs 7 à 11 garde l'exception, documentée et testée. Le test de contrat du bloc 10 le fixe pour toutes les implémentations.
 
+### Repository : les opérations CRUD sur les objets du modèle
+
+`Catalogue` répond à une question : quel est le prix de ce livre ? Un autre besoin revient dans presque toute application :
+créer, lire, modifier et supprimer les objets du modèle eux-mêmes (CRUD). Ici, des `Book` et des `LibraryMember`.
+Le patron **Repository** range ces opérations derrière une interface qui ressemble à une collection d'objets du domaine.
+Le domaine écrit `livres.ajouter(livre)` comme il le ferait sur une liste. Il ignore si la collection vit en mémoire, dans SQLite ou dans PostgreSQL.
+
+Sources : [Repository](https://martinfowler.com/eaaCatalog/repository.html) dans le catalogue de Martin Fowler
+(*Patterns of Enterprise Application Architecture*, 2002), *Domain-Driven Design* d'Eric Evans (2003),
+et le chapitre 2 d'[*Architecture Patterns with Python*](https://www.cosmicpython.com/book/chapter_02_repository.html) (Harry Percival et Bob Gregory), qui le traite en Python.
+
+#### Le point de départ dans bookai
+
+`Library` garde deux listes et propose `add_book()` et `books()`. C'est déjà un dépôt de livres, improvisé et limité à la mémoire.
+Le bloc 5 demandait ce qu'on ferait de `books()` et `members()` : le Repository en est une réponse.
+Le jour où les livres doivent survivre au programme, deux voies s'offrent :
+
+- le domaine appelle SQL : on retrouve `_CONNEXION`, la dépendance cachée et le test impossible (blocs 6 et 7) ;
+- le domaine appelle un repository : la dépendance se voit dans le constructeur, elle est abstraite, elle se remplace.
+
+#### Le port
+
+```python
+class LivreRepository(Protocol):
+    """Les livres du domaine, vus comme une collection."""
+
+    def ajouter(self, livre: Book) -> None: ...
+    def trouver(self, isbn: str) -> Book | None: ...
+    def lister(self) -> Sequence[Book]: ...
+    def mettre_a_jour(self, livre: Book) -> None: ...
+    def supprimer(self, isbn: str) -> None: ...
+```
+
+Les quatre opérations CRUD sont là : créer (`ajouter`), lire (`trouver`, `lister`), modifier (`mettre_a_jour`), supprimer (`supprimer`).
+Quatre règles de conception :
+
+1. Le vocabulaire est celui du métier. On ne voit ni `execute(sql)`, ni `commit`, ni `Session`.
+2. Le port échange des objets du domaine (`Book`). Les lignes, les dictionnaires et les objets d'ORM restent dans l'adaptateur.
+3. Le port appartient au domaine, comme `Catalogue` (inversion des dépendances, plus haut).
+4. Le contrat se lit dans les types : `trouver` rend `Book | None` (bloc 3).
+   Les erreurs `LivreDejaPresentError` (`ajouter`) et `LivreInconnuError` (`mettre_a_jour`, `supprimer`) sont documentées
+   et fixées par un test de contrat (bloc 10).
+
+#### L'adaptateur SQLite
+
+```python
+class LivreRepositorySqlite:
+    def __init__(self, connexion: sqlite3.Connection) -> None:
+        self._connexion = connexion
+        connexion.execute(
+            "CREATE TABLE IF NOT EXISTS fiche_livre ("
+            "isbn TEXT PRIMARY KEY, titre TEXT NOT NULL, auteur TEXT NOT NULL, "
+            "annee INTEGER NOT NULL, disponible INTEGER NOT NULL)"
+        )
+
+    def ajouter(self, livre: Book) -> None:
+        try:
+            self._connexion.execute(
+                "INSERT INTO fiche_livre VALUES (?, ?, ?, ?, ?)",
+                (livre.isbn(), livre.title(), livre.author(), livre.year(), livre.is_available()),
+            )
+        except sqlite3.IntegrityError:
+            raise LivreDejaPresentError(livre.isbn()) from None
+
+    def trouver(self, isbn: str) -> Book | None:
+        ligne = self._connexion.execute(
+            "SELECT titre, auteur, annee, disponible FROM fiche_livre WHERE isbn = ?", (isbn,)
+        ).fetchone()
+        return None if ligne is None else _en_livre(isbn, *ligne)
+
+    def lister(self) -> Sequence[Book]:
+        lignes = self._connexion.execute(
+            "SELECT isbn, titre, auteur, annee, disponible FROM fiche_livre ORDER BY isbn"
+        ).fetchall()
+        return tuple(_en_livre(*ligne) for ligne in lignes)
+
+    def mettre_a_jour(self, livre: Book) -> None:
+        curseur = self._connexion.execute(
+            "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? WHERE isbn = ?",
+            (livre.title(), livre.author(), livre.year(), livre.is_available(), livre.isbn()),
+        )
+        if curseur.rowcount == 0:
+            raise LivreInconnuError(livre.isbn())
+
+    def supprimer(self, isbn: str) -> None:
+        curseur = self._connexion.execute("DELETE FROM fiche_livre WHERE isbn = ?", (isbn,))
+        if curseur.rowcount == 0:
+            raise LivreInconnuError(isbn)
+
+
+def _en_livre(isbn: str, titre: str, auteur: str, annee: int, disponible: int) -> Book:
+    livre = Book(titre, auteur, annee, isbn)
+    if not disponible:
+        livre.borrow()
+    return livre
+```
+
+L'adaptateur est le seul endroit qui connaît le schéma, le SQL et la correspondance entre une ligne et un objet (`_en_livre`).
+Il traduit aussi les erreurs techniques : `sqlite3.IntegrityError` devient `LivreDejaPresentError`. Le domaine ne voit jamais `sqlite3`.
+
+#### Le cas d'usage qui reçoit le repository
+
+```python
+class EmprunterUnLivre:
+    def __init__(self, livres: LivreRepository) -> None:     # injection par le constructeur (bloc 7)
+        self._livres = livres
+
+    def executer(self, isbn: str) -> None:
+        livre = self._livres.trouver(isbn)
+        if livre is None:
+            raise LivreInconnuError(isbn)
+        livre.borrow()
+        self._livres.mettre_a_jour(livre)
+```
+
+La racine de composition choisit l'adaptateur : `EmprunterUnLivre(LivreRepositorySqlite(connexion))` à la main,
+ou `conteneur.register(LivreRepository, LivreRepositorySqlite)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
+
+Le livre rendu par `trouver` est reconstruit à partir de la base. Sans `mettre_a_jour`, l'emprunt serait perdu.
+Le bloc 10 en fait un test.
+
+#### Repository, port étroit ou DAO
+
+| | Repository | Port étroit | DAO |
+|-|------------|-------------|-----|
+| Question posée | « garde ces objets du modèle » | « donne-moi cette information » | « lis et écris cette table » |
+| Opérations | CRUD, en vocabulaire du domaine | une ou deux lectures, dimensionnées par le client | CRUD calqué sur les colonnes |
+| Rend | des objets du domaine | une valeur ou un petit objet | des lignes ou des objets de transfert |
+| Dans bookai | `LivreRepository` | `Catalogue` | — |
+
+Règle de décision : une opération CRUD sur un objet du modèle passe par un Repository.
+Une question posée à une donnée qui n'est pas un objet du modèle (prix, taux, heure) passe par un port étroit.
+Le DAO de l'époque J2EE ressemble au Repository. La différence tient au vocabulaire et au type rendu : le DAO parle de tables, le Repository parle du domaine.
+
+Un repository par objet racine du modèle (`Book`, puis `LibraryMember`) : `MembreRepository` suit le même schéma.
+Le découpage des tables n'entre pas en compte.
+
+#### Pièges
+
+1. Le repository générique (`Repository[T]` avec `get_all()` et `find(filtre)`) laisse passer les filtres de la technique et ne dit rien du métier.
+   Préférez un port par objet racine, avec les méthodes dont le domaine se sert.
+2. Rendre des objets d'ORM : le domaine dépend de l'ORM malgré le port.
+3. Placer une règle métier dans l'adaptateur (refuser un emprunt, par exemple) : elle disparaît avec lui. Les règles restent dans le domaine.
+4. Multiplier `trouver_par_auteur_et_annee_et_…`. Les recherches et les rapports relèvent d'un port de lecture dédié, qui rend des résumés.
+5. Un fake qui rend la même instance accepte des modifications que SQLite perd (bloc 10).
+
+#### Le Repository et les autres blocs
+
+| Bloc | Le Repository y apparaît comme |
+|------|--------------------------------|
+| 6 Dépendances | la dépendance de comportement vers la base, visible dans le constructeur |
+| 7 Injection | un collaborateur reçu par le constructeur ; la racine de composition choisit l'adaptateur |
+| 8 Abstractions | un port détenu par le domaine, avec des adaptateurs qui en dépendent (DIP) |
+| 9 Découplage | le niveau « abstrait » : le domaine ignore `sqlite3`, le schéma et la correspondance ligne ↔ objet |
+| 10 Testabilité | un fake en mémoire pour les tests unitaires, un test de contrat sur tous les adaptateurs, Testcontainers pour le vrai SGBD |
+| 11 Catégories de tests | le cas d'usage avec le fake est un test unitaire social ; l'adaptateur SQLite relève de l'intégration |
+| 12 Architecture hexagonale | le port sortant de persistance ; en VSA, une tranche peut accéder à la base sans lui |
+
 ### Quand ne pas abstraire
 
 Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règles pour décider :
@@ -1472,12 +1636,22 @@ Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règ
 2. La dépendance sort du processus (base, réseau, horloge, système de fichiers).
 3. Rien d'autre ne justifie un `Protocol` : pas d'interface « au cas où ».
 
-`Book` n'a pas besoin d'interface. C'est un objet de valeur.
+`Book` n'a pas besoin d'interface : il appartient au domaine. Son stockage en reçoit une, le Repository.
 
-### Exercice
+Le Repository applique ces règles aux objets du modèle. Il en faut un dès que le domaine lit ou écrit ces objets dans une base, un fichier ou un service.
+Un domaine qui garde ses objets en mémoire, comme la `Library` actuelle, n'en a pas besoin.
 
-Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
-Faut-il le créer maintenant ? Appliquez les trois règles.
+Avec un ORM, la `Session` de SQLAlchemy tient déjà le rôle d'une collection d'objets et d'une unité de travail.
+Un repository par-dessus a un coût. Il se justifie quand le domaine doit ignorer l'ORM, ou quand les tests veulent un fake en mémoire.
+Sinon l'ORM suffit.
+
+### Exercices
+
+1. Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
+   Faut-il le créer maintenant ? Appliquez les trois règles.
+2. Écrivez `MembreRepository` pour `LibraryMember` (ajouter, trouver par `member_id`, lister, supprimer). Que devient `Library` ?
+3. Classez ces besoins : repository, port étroit ou aucun port. « Le prix d'un livre », « enregistrer un nouveau livre »,
+   « le taux de TVA du jour », « supprimer un membre », « l'heure courante ».
 
 ## 9 - Découplage
 
@@ -1502,6 +1676,7 @@ Le refactoring du bloc 7 fait passer `calculator()` du niveau **global** au nive
 ### Trois leviers
 
 1. **Dépendre d'une abstraction** (bloc 8) : on change l'implémentation sans toucher au client.
+   Exemple : `EmprunterUnLivre` dépend de `LivreRepository`, jamais de `sqlite3`.
 2. **Passer les données en paramètre** : `total(livres)` reçoit la liste au lieu de lire `self._borrowed_books`.
    Le calculateur ne connaît plus `LibraryMember`.
 3. **Publier un événement** quand plusieurs réactions sont possibles. Exemple : après un emprunt, facturer et avertir.
@@ -1654,6 +1829,77 @@ def test_isbn_inconnu_leve_une_erreur(catalogue: Catalogue) -> None:
 Chaque test s'exécute deux fois : sur le fake et sur SQLite. Si le fake diverge de SQLite, un test échoue.
 `fabrique_sqlite` crée une connexion neuve à chaque appel : plus d'état partagé, plus de conflit sur l'ISBN `777`.
 
+### Test de contrat d'un Repository
+
+Les opérations CRUD d'un Repository se testent de la même façon : un jeu de tests, exécuté sur le fake et sur SQLite.
+Le fake range des copies des livres, comme la base rend des lignes neuves :
+
+```python
+class LivreRepositoryEnMemoire:
+    def __init__(self) -> None:
+        self._livres: dict[str, Book] = {}
+
+    def ajouter(self, livre: Book) -> None:
+        if livre.isbn() in self._livres:
+            raise LivreDejaPresentError(livre.isbn())
+        self._livres[livre.isbn()] = copy.copy(livre)
+
+    def trouver(self, isbn: str) -> Book | None:
+        livre = self._livres.get(isbn)
+        return None if livre is None else copy.copy(livre)
+
+    def lister(self) -> Sequence[Book]:
+        return tuple(copy.copy(self._livres[isbn]) for isbn in sorted(self._livres))
+
+    def mettre_a_jour(self, livre: Book) -> None:
+        if livre.isbn() not in self._livres:
+            raise LivreInconnuError(livre.isbn())
+        self._livres[livre.isbn()] = copy.copy(livre)
+
+    def supprimer(self, isbn: str) -> None:
+        if isbn not in self._livres:
+            raise LivreInconnuError(isbn)
+        del self._livres[isbn]
+```
+
+Le test de contrat :
+
+```python
+@pytest.fixture(params=[fabrique_en_memoire, fabrique_sqlite], ids=["fake", "sqlite"])
+def livres(request: pytest.FixtureRequest) -> LivreRepository:
+    fabrique: Callable[[], LivreRepository] = request.param
+    return fabrique()
+
+def test_isbn_absent_rend_none(livres: LivreRepository) -> None:
+    assert livres.trouver("999") is None
+
+def test_ajouter_deux_fois_le_meme_isbn_leve_une_erreur(livres: LivreRepository) -> None:
+    livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    with pytest.raises(LivreDejaPresentError, match="111"):
+        livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+
+def test_mettre_a_jour_conserve_l_etat(livres: LivreRepository) -> None:
+    livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    livre = livres.trouver("111")
+    assert livre is not None
+    livre.borrow()
+    livres.mettre_a_jour(livre)
+    relu = livres.trouver("111")
+    assert relu is not None and not relu.is_available()
+
+def test_modifier_sans_mettre_a_jour_ne_change_rien(livres: LivreRepository) -> None:
+    livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    livre = livres.trouver("111")
+    assert livre is not None
+    livre.borrow()
+    relu = livres.trouver("111")
+    assert relu is not None and relu.is_available()
+```
+
+Le dernier test attrape un défaut classique des fakes. Un fake qui stocke et rend la même instance de `Book` voit `livre.borrow()` dans son dictionnaire,
+sans `mettre_a_jour`. SQLite relit une ligne neuve et ne le voit pas. Avec ce fake, le test échoue sur `[fake]` et réussit sur `[sqlite]` :
+le contrat a trouvé la divergence.
+
 ### Testcontainers
 
 Une base SQLite en mémoire est elle-même une doublure légère. Elle se comporte comme SQLite, pas comme PostgreSQL.
@@ -1685,11 +1931,14 @@ Règle pratique :
 | Adaptateur SQLite | vrai SQLite en mémoire |
 | Adaptateur PostgreSQL | Testcontainers |
 
+Le test de contrat du Repository est la cible naturelle : on ajoute une `fabrique_postgres` aux paramètres de la fixture.
+
 ### Exercices
 
 1. Écrivez un fake d'horloge (`Horloge` avec `maintenant()`). Pour quel test de `bookai` serait-il utile ?
 2. Cassez volontairement `CatalogueEnMemoire` (il renvoie `Decimal(0)` pour un ISBN inconnu). Quels tests de contrat échouent ?
 3. Remplacez le mock du bloc par un stub. Que perdez-vous ? Qu'y gagnez-vous ?
+4. Ajoutez `lister_disponibles()` au port `LivreRepository`. Quels fichiers changent ? Quels tests de contrat ajoutez-vous ?
 
 ## 11 - Tests unitaires, sociaux et d'intégration
 
@@ -1719,6 +1968,8 @@ Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit
 | `test_total_interroge_le_catalogue...` (espion), mock | unitaire solitaire | l'interaction est vérifiée |
 | `test_total_premier_livre_sans_taxe` etc. | unitaire social | vrai `Book`, `CatalogueEnMemoire` réel, vrai calcul |
 | `test_retrouve_le_prix_ajoute[sqlite]` | intégration | vrai SQLite |
+| `test_emprunter_un_livre[fake]` | unitaire social | vrai `Book`, vrai `EmprunterUnLivre`, `LivreRepositoryEnMemoire` |
+| `test_retrouve_le_livre_ajoute[sqlite]` | intégration | vrai SQLite, vraie correspondance ligne ↔ objet |
 | `test_application_assemblee_calcule_un_prix` | intégration | racine de composition, vrai SQLite, vrai calcul |
 
 Le test d'intégration d'assemblage :
@@ -1798,9 +2049,9 @@ Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexa
 
 | Élément hexagonal | Dans bookai |
 |-------------------|-------------|
-| Domaine | `Book`, `LibraryMember`, `CalculateurDePrix` |
-| Port sortant | `Catalogue` (`Protocol`) |
-| Adaptateurs sortants | `CatalogueSqlite`, `CatalogueEnMemoire` |
+| Domaine | `Book`, `LibraryMember`, `CalculateurDePrix`, cas d'usage `EmprunterUnLivre` |
+| Ports sortants | `Catalogue` (une question : le prix), `LivreRepository` (CRUD sur les `Book`), tous deux des `Protocol` |
+| Adaptateurs sortants | `CatalogueSqlite`, `CatalogueEnMemoire`, `LivreRepositorySqlite`, `LivreRepositoryEnMemoire` |
 | Racine de composition | `composition.py` (à la main ou avec un conteneur) |
 | Adaptateur entrant | à créer : une API HTTP ou une ligne de commande |
 
@@ -1808,13 +2059,21 @@ Le refactoring des blocs 7 à 10 a produit les éléments de l'architecture hexa
 flowchart LR
     API[Adaptateur entrant<br/>HTTP ou CLI] --> DOM
     subgraph Hexagone
-        DOM[CalculateurDePrix<br/>Book, LibraryMember]
+        DOM[CalculateurDePrix, EmprunterUnLivre<br/>Book, LibraryMember]
         PORT{{Catalogue}}
+        REPO{{LivreRepository}}
         DOM --> PORT
+        DOM --> REPO
     end
     SQL[CatalogueSqlite] -.-> PORT
     MEM[CatalogueEnMemoire] -.-> PORT
+    RSQL[LivreRepositorySqlite] -.-> REPO
+    RMEM[LivreRepositoryEnMemoire] -.-> REPO
 ```
+
+Le Repository est le port sortant le plus courant d'une architecture hexagonale : il garde les objets du modèle sans que le domaine connaisse la base.
+`Catalogue` est un port plus étroit, qui répond à une question. Le même schéma s'applique aux deux : port dans le domaine, adaptateurs à l'extérieur,
+choix de l'adaptateur dans la racine de composition.
 
 Règle de dépendance : les flèches du code source vont toujours vers l'intérieur.
 Le domaine n'importe ni `sqlite3`, ni un framework web. Vérifiable : `grep -r "import sqlite3" src/bookai/tarif.py` ne trouve rien.
@@ -1824,8 +2083,9 @@ Organisation de dossiers possible :
 ```text
 src/bookai/
   domaine/        Book, LibraryMember, tarif.py
-  ports/          catalogue.py   (Protocol)
-  adaptateurs/    catalogue_sqlite.py, catalogue_memoire.py, api.py
+  ports/          catalogue.py, livre_repository.py   (Protocol)
+  adaptateurs/    catalogue_sqlite.py, catalogue_memoire.py,
+                  livre_repository_sqlite.py, livre_repository_memoire.py, api.py
   composition.py
 tests/
   domaine/        tests unitaires
@@ -1865,6 +2125,7 @@ Une modification de « facturer » reste dans le dossier `facturer/`.
 | Découpage | par rôle technique | par fonctionnalité |
 | Ajouter une fonctionnalité | touche plusieurs dossiers | ajoute un dossier |
 | Règles métier partagées | naturelles dans le domaine | à placer dans `partage/`, avec discipline |
+| Accès aux données | un repository par objet racine, dans l'hexagone | requêtes propres à la tranche, souvent sans repository |
 | Remplacer une technologie (base, framework) | un adaptateur | à refaire tranche par tranche |
 | Risque | abstractions en excès, fichiers de transit | duplication, dérive entre tranches |
 | Convient à | domaine riche, règles partagées, longue durée | nombreuses fonctionnalités indépendantes, équipes en parallèle |
@@ -1906,6 +2167,8 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
     Au-delà de quelques classes, la racine de composition accueille un conteneur (`dependency-injector`, `punq`, `injector`, `wireup`, `dishka`, `Depends` de FastAPI).
     Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
+    Pour les opérations CRUD sur les objets du modèle, l'abstraction a un nom : le Repository.
+    Il parle le vocabulaire du domaine, rend des objets du domaine et cache le stockage.
 12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
 13. Un test de contrat garde le fake honnête.
 14. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
@@ -1915,7 +2178,7 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
 
 Sur un fork de bookai-python, à partir de `feat/prix-sqlite` :
 
-1. Appliquez le refactoring (`CalculateurDePrix`, `Catalogue`, deux implémentations, racine de composition).
+1. Appliquez le refactoring (`CalculateurDePrix`, `Catalogue`, `LivreRepository`, deux implémentations de chacun, racine de composition).
 2. Ajoutez un adaptateur PostgreSQL et son test avec Testcontainers.
 3. Ajoutez un adaptateur entrant (API ou ligne de commande).
 4. Lancez `mutmut run`. Tuez au moins trois survivants. Justifiez les mutants équivalents.
