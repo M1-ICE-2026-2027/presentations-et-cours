@@ -1751,17 +1751,18 @@ class LivreRepository(Protocol):
     """Les livres du domaine, vus comme une collection.
 
     Aucune exception ne sort du port : chaque opération rend un `Resultat` (bloc 3).
+    `ajouter` et `mettre_a_jour` rendent le livre enregistré.
     """
 
-    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]: ...
+    def ajouter(self, livre: Book) -> Resultat[Book, LivreDejaPresent | PersistanceIndisponible]: ...
     def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]: ...
     def lister(self) -> Resultat[Sequence[Book], PersistanceIndisponible]: ...
-    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]: ...
+    def mettre_a_jour(self, livre: Book) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]: ...
     def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]: ...
 ```
 
 Les quatre opérations CRUD sont là : créer (`ajouter`), lire (`trouver`, `lister`), modifier (`mettre_a_jour`), supprimer (`supprimer`).
-Quatre règles de conception :
+Cinq règles de conception :
 
 1. Le vocabulaire est celui du métier. On ne voit ni `execute(sql)`, ni `commit`, ni `Session`.
 2. Le port échange des objets du domaine (`Book`). Les lignes, les dictionnaires et les objets d'ORM restent dans l'adaptateur.
@@ -1769,6 +1770,7 @@ Quatre règles de conception :
 4. Le contrat se lit dans les types (bloc 3) : chaque opération rend un `Resultat`, et la signature liste les erreurs possibles.
    `LivreDejaPresent`, `LivreAbsent` sont des cas métier. `PersistanceIndisponible` couvre la panne de l'infrastructure (base inaccessible, disque plein).
    Aucune exception ne franchit le port, y compris celles de la technique. Un test de contrat fixe ce comportement (bloc 10).
+5. `ajouter` et `mettre_a_jour` rendent le livre enregistré, dans un `Ok`. L'appelant reçoit l'objet tel que le dépôt le conserve, sans relire `trouver`.
 
 #### L'adaptateur SQLite
 
@@ -1789,7 +1791,7 @@ class LivreRepositorySqlite:
     def __init__(self, connexion: sqlite3.Connection) -> None:
         self._connexion = connexion
 
-    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]:
+    def ajouter(self, livre: Book) -> Resultat[Book, LivreDejaPresent | PersistanceIndisponible]:
         try:
             self._connexion.execute(
                 "INSERT INTO fiche_livre VALUES (?, ?, ?, ?, ?)",
@@ -1799,7 +1801,7 @@ class LivreRepositorySqlite:
             return Err(LivreDejaPresent(livre.isbn()))
         except sqlite3.Error as erreur:
             return Err(PersistanceIndisponible(str(erreur)))
-        return Ok(None)
+        return Ok(livre)
 
     def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         try:
@@ -1821,7 +1823,7 @@ class LivreRepositorySqlite:
             return Err(PersistanceIndisponible(str(erreur)))
         return Ok(tuple(_en_livre(*ligne) for ligne in lignes))
 
-    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+    def mettre_a_jour(self, livre: Book) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         try:
             curseur = self._connexion.execute(
                 "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? "
@@ -1830,7 +1832,7 @@ class LivreRepositorySqlite:
             )
         except sqlite3.Error as erreur:
             return Err(PersistanceIndisponible(str(erreur)))
-        return Err(LivreAbsent(livre.isbn())) if curseur.rowcount == 0 else Ok(None)
+        return Err(LivreAbsent(livre.isbn())) if curseur.rowcount == 0 else Ok(livre)
 
     def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
         try:
@@ -1860,10 +1862,10 @@ class EmprunterUnLivre:
     def __init__(self, livres: LivreRepository) -> None:     # injection par le constructeur (bloc 7)
         self._livres = livres
 
-    def executer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+    def executer(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         return self._livres.trouver(isbn).and_then(self._emprunter)
 
-    def _emprunter(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+    def _emprunter(self, livre: Book) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         livre.borrow()
         return self._livres.mettre_a_jour(livre)
 ```
@@ -1871,7 +1873,7 @@ class EmprunterUnLivre:
 La racine de composition choisit l'adaptateur : `EmprunterUnLivre(LivreRepositorySqlite(connexion))` à la main,
 ou `conteneur.register(LivreRepository, LivreRepositorySqlite)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
 
-L'erreur de `trouver` traverse `and_then` sans exécuter l'emprunt (bloc 3) : le cas d'usage n'a ni `if`, ni `try`.
+L'erreur de `trouver` traverse `and_then` sans exécuter l'emprunt (bloc 3) : le cas d'usage n'a ni `if`, ni `try`. Il rend le livre emprunté, tel que le dépôt l'a enregistré.
 
 Le livre rendu par `trouver` est reconstruit à partir des données conservées par l'infrastructure de persistance. Sans `mettre_a_jour`, l'emprunt serait perdu.
 Le bloc 10 en fait un test.
@@ -2171,11 +2173,11 @@ class LivreRepositoryEnMemoire:
     def __init__(self) -> None:
         self._livres: dict[str, Book] = {}
 
-    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]:
+    def ajouter(self, livre: Book) -> Resultat[Book, LivreDejaPresent | PersistanceIndisponible]:
         if livre.isbn() in self._livres:
             return Err(LivreDejaPresent(livre.isbn()))
         self._livres[livre.isbn()] = copy.copy(livre)
-        return Ok(None)
+        return Ok(copy.copy(livre))
 
     def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         livre = self._livres.get(isbn)
@@ -2184,11 +2186,11 @@ class LivreRepositoryEnMemoire:
     def lister(self) -> Resultat[Sequence[Book], PersistanceIndisponible]:
         return Ok(tuple(copy.copy(self._livres[isbn]) for isbn in sorted(self._livres)))
 
-    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+    def mettre_a_jour(self, livre: Book) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         if livre.isbn() not in self._livres:
             return Err(LivreAbsent(livre.isbn()))
         self._livres[livre.isbn()] = copy.copy(livre)
-        return Ok(None)
+        return Ok(copy.copy(livre))
 
     def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
         if isbn not in self._livres:
@@ -2211,6 +2213,20 @@ def test_isbn_absent_rend_une_erreur(livres: LivreRepository) -> None:
 def test_ajouter_deux_fois_le_meme_isbn_rend_une_erreur(livres: LivreRepository) -> None:
     livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
     assert livres.ajouter(Book("Dune", "Herbert", 1965, "111")) == Err(LivreDejaPresent("111"))
+
+def test_ajouter_rend_le_livre_ajoute(livres: LivreRepository) -> None:
+    resultat = livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    assert isinstance(resultat, Ok)
+    assert resultat.valeur.isbn() == "111"
+
+def test_mettre_a_jour_rend_le_livre_modifie(livres: LivreRepository) -> None:
+    livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    trouve = livres.trouver("111")
+    assert isinstance(trouve, Ok)
+    trouve.valeur.borrow()
+    resultat = livres.mettre_a_jour(trouve.valeur)
+    assert isinstance(resultat, Ok)
+    assert not resultat.valeur.is_available()
 
 def test_supprimer_un_isbn_absent_rend_une_erreur(livres: LivreRepository) -> None:
     assert livres.supprimer("999") == Err(LivreAbsent("999"))
