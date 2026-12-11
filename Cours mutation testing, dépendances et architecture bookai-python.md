@@ -2,7 +2,7 @@
 
 Ce cours prolonge le cours
 [Agilité, XP, TDD et TAD](Cours%20agilité%20XP%20TDD%20TAD%20boucles%20bookai-python.md),
-qui s'est arrêté sur la boucle 3 : `calculator()` lit ses prix dans une base SQLite.
+qui s'est arrêté sur la boucle 3 : `calculator()` lit ses prix dans une base de données SQLite.
 Le dépôt est [bookai-python](https://github.com/M1-ICE-2026-2027/bookai-python).
 
 Le fil du cours : mesurer la qualité des tests, chasser les smells du code de départ,
@@ -43,7 +43,7 @@ Les extraits des blocs 2, 3 et 4, ceux du Repository (blocs 8, 10 et 12) et ceux
 | `master` | | port Java vers Python, `calculator()` en `int` puis `float` |
 | `feat/calculator-decimal` | #15 | montants en `Decimal`, taxe arrondie, remise par tranche |
 | `feat/prix-du-livre` | #16 | `prix_du_livre(isbn)` branché sur `calculator()` |
-| `feat/prix-sqlite` | #17 | catalogue dans une base SQLite |
+| `feat/prix-sqlite` | #17 | catalogue dans une base de données SQLite |
 | `feat/mutation-testing-tests-ia` | #18 | tests générés par une IA et test de mutation dans la CI |
 
 Le code de départ du cours est celui de `feat/prix-sqlite`. Les démonstrations de l'annexe utilisent la PR #18.
@@ -368,7 +368,7 @@ Beaucoup de langages emploient le même mécanisme (`raise`) pour deux situation
 |---|-----------|---------------|
 | Nature | une situation que le code ne sait pas traiter à cet endroit | une issue prévue par le domaine |
 | Fréquence | rare | courante |
-| Exemples dans bookai | base inaccessible, livre emprunté absent du catalogue | ISBN saisi inconnu, prix trop élevé |
+| Exemples dans bookai | base de données inaccessible, livre emprunté absent du catalogue | ISBN saisi inconnu, prix trop élevé |
 | Qui la traite | la frontière de l'application | l'appelant direct, dans le flux normal |
 | Où elle s'écrit | `raise` | dans le type de retour |
 
@@ -412,7 +412,7 @@ prix_ou_rien("111").quantize(CENT)    # pyright : "quantize" is not a known attr
 ```
 
 `pyright` oblige à traiter le cas `None` avant d'utiliser la valeur. `None` dit qu'il manque quelque chose
-et ne dit pas pourquoi : ISBN inconnu, base vide, livre retiré ?
+et ne dit pas pourquoi : ISBN inconnu, catalogue vide, livre retiré ?
 
 Un `Maybe` complet (`Some` ou `Nothing`, voir ci-dessus) ajoute les opérations `map` et `and_then` décrites plus bas pour `Either`.
 `X | None` est la forme native de Python.
@@ -1151,8 +1151,13 @@ flowchart LR
     CAT -->|crée à l'import| DB[(SQLite en mémoire)]
 ```
 
-`library_member.py` importe une fonction concrète de `catalogue.py`. `catalogue.py` crée la base **au moment de l'import**.
+`library_member.py` importe une fonction concrète de `catalogue.py`. `catalogue.py` crée la base de données SQLite **au moment de l'import**.
 Importer le module suffit à déclencher un effet de bord.
+
+Dans bookai, ce qui conserve les prix est une base de données SQLite. Le cours emploie **infrastructure de persistance**
+pour désigner, en général, tout ce qui conserve des données au-delà de l'exécution du programme :
+un SGBD relationnel (SQLite, PostgreSQL), une base NoSQL, un fichier, un service distant.
+Il écrit « base de données » quand il parle de SQLite ou de PostgreSQL.
 
 ### Quatre sortes de dépendances
 
@@ -1160,7 +1165,7 @@ Importer le module suffit à déclencher un effet de bord.
 |-------|---------------------|----------|
 | Visible | `from bookai.catalogue import prix_du_livre` | on la voit en haut du fichier |
 | Cachée | la connexion `_CONNEXION` partagée | rien dans la signature ne l'annonce |
-| Au chargement | création de la base à l'import | l'ordre des imports compte |
+| Au chargement | création de la base de données à l'import | l'ordre des imports compte |
 | De comportement | `calculator()` compte sur ce que fait `prix_du_livre` : une requête SQL qui rend un prix ou lève `LivreInconnuError` | le test de `calculator()` exécute cette opération |
 
 Les trois premières décrivent par où A atteint B. La quatrième décrit ce que A attend de B : la valeur rendue, l'effet produit, l'erreur levée.
@@ -1187,9 +1192,9 @@ Appliqué à `calculator()` :
 | Collaborateur | Nature | Test solitaire | Test social |
 |---------------|--------|:--------------:|:-----------:|
 | `Book` | objet en mémoire, déterministe | possible | possible, sans coût |
-| `prix_du_livre` | opération en base, câblée au niveau du module | impossible : rien à substituer | impossible sans la vraie base |
+| `prix_du_livre` | accès à la base de données, câblé au niveau du module | impossible : rien à substituer | impossible sans la vraie base de données |
 
-La base de bookai est rapide (SQLite en mémoire). Le blocage vient de l'état partagé et de la dépendance câblée :
+La base de données de bookai (SQLite en mémoire) est rapide. Le blocage vient de l'état partagé et de la dépendance câblée :
 
 - le test ne choisit pas ses données : les ISBN `111`, `222` et `333` sont créés à l'import ;
 - ce qu'un test ajoute par `ajouter_livre` reste pour les suivants, d'où l'ISBN `777` réservé et l'échec de mutmut ;
@@ -1567,7 +1572,8 @@ le code des blocs 7 à 11 garde l'exception, documentée et testée. Le test de 
 `Catalogue` répond à une question : quel est le prix de ce livre ? Un autre besoin revient dans presque toute application :
 créer, lire, modifier et supprimer les objets du modèle eux-mêmes (CRUD). Ici, des `Book` et des `LibraryMember`.
 Le patron **Repository** range ces opérations derrière une interface qui ressemble à une collection d'objets du domaine.
-Le domaine écrit `livres.ajouter(livre)` comme il le ferait sur une liste. Il ignore si la collection vit en mémoire, dans SQLite ou dans PostgreSQL.
+Le domaine écrit `livres.ajouter(livre)` comme il le ferait sur une liste. Il ignore si la collection vit en mémoire, dans SQLite, dans PostgreSQL ou dans un fichier.
+L'infrastructure de persistance peut être un SGBD, un fichier ou un service distant : le port reste le même.
 
 Sources : [Repository](https://martinfowler.com/eaaCatalog/repository.html) dans le catalogue de Martin Fowler
 (*Patterns of Enterprise Application Architecture*, 2002), *Domain-Driven Design* d'Eric Evans (2003),
@@ -1680,7 +1686,7 @@ class EmprunterUnLivre:
 La racine de composition choisit l'adaptateur : `EmprunterUnLivre(LivreRepositorySqlite(connexion))` à la main,
 ou `conteneur.register(LivreRepository, LivreRepositorySqlite)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
 
-Le livre rendu par `trouver` est reconstruit à partir de la base. Sans `mettre_a_jour`, l'emprunt serait perdu.
+Le livre rendu par `trouver` est reconstruit à partir des données conservées par l'infrastructure de persistance. Sans `mettre_a_jour`, l'emprunt serait perdu.
 Le bloc 10 en fait un test.
 
 #### Repository, port étroit ou DAO
@@ -1712,25 +1718,25 @@ Le découpage des tables n'entre pas en compte.
 
 | Bloc | Le Repository y apparaît comme |
 |------|--------------------------------|
-| 6 Dépendances | la dépendance de comportement vers la base, visible dans le constructeur |
+| 6 Dépendances | la dépendance de comportement vers l'infrastructure de persistance, visible dans le constructeur |
 | 7 Injection | un collaborateur reçu par le constructeur ; la racine de composition choisit l'adaptateur |
 | 8 Abstractions | un port détenu par le domaine, avec des adaptateurs qui en dépendent (DIP) |
 | 9 Découplage | le niveau « abstrait » : le domaine ignore `sqlite3`, le schéma et la correspondance ligne ↔ objet |
 | 10 Testabilité | un fake en mémoire pour les tests unitaires, un test de contrat sur tous les adaptateurs, Testcontainers pour le vrai SGBD |
 | 11 Catégories de tests | le cas d'usage avec le fake est un test unitaire social ; l'adaptateur SQLite relève de l'intégration |
-| 12 Architecture hexagonale | le port sortant de persistance de l'hexagone. La VSA (découpage par fonctionnalité) laisse chaque tranche choisir : son propre port, ou un accès direct à la base |
+| 12 Architecture hexagonale | le port sortant de persistance de l'hexagone. La VSA (découpage par fonctionnalité) laisse chaque tranche choisir : son propre port, ou un accès direct à l'infrastructure de persistance |
 
 ### Quand ne pas abstraire
 
 Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règles pour décider :
 
 1. Il existe déjà deux implémentations, ou un test en a besoin. Ici : SQLite et la version en mémoire des tests.
-2. La dépendance sort du processus (base, réseau, horloge, système de fichiers).
+2. La dépendance sort du processus (base de données, réseau, horloge, système de fichiers).
 3. Rien d'autre ne justifie un `Protocol` : pas d'interface « au cas où ».
 
-`Book` n'a pas besoin d'interface : il appartient au domaine. Son stockage en reçoit une, le Repository.
+`Book` n'a pas besoin d'interface : il appartient au domaine. Sa persistance en reçoit une, le Repository.
 
-Le Repository applique ces règles aux objets du modèle. Il en faut un dès que le domaine lit ou écrit ces objets dans une base, un fichier ou un service.
+Le Repository applique ces règles aux objets du modèle. Il en faut un dès que le domaine lit ou écrit ces objets dans une infrastructure de persistance (base de données, fichier, service distant).
 Un domaine qui garde ses objets en mémoire, comme la `Library` actuelle, n'en a pas besoin.
 
 Avec un ORM, la `Session` de SQLAlchemy tient déjà le rôle d'une collection d'objets et d'une unité de travail.
@@ -1797,7 +1803,7 @@ Dessinez le graphe d'imports après le refactoring. Qu'est-ce qui dépend de `sq
 - nommer les cinq doublures de test ;
 - choisir la doublure adaptée ;
 - écrire un test de contrat ;
-- savoir quand lancer une vraie base avec Testcontainers.
+- savoir quand lancer une vraie base de données avec Testcontainers.
 
 ### Vocabulaire
 
@@ -1867,7 +1873,7 @@ def test_total_avec_mock_verifie_l_appel() -> None:
 
 `create_autospec` copie la signature du `Protocol` : un appel avec de mauvais arguments échoue.
 
-**Fake** : un vrai catalogue, sans base.
+**Fake** : un vrai catalogue, sans base de données.
 
 ```python
 class CatalogueEnMemoire:
@@ -1924,7 +1930,7 @@ Chaque test s'exécute deux fois : sur le fake et sur SQLite. Si le fake diverge
 ### Test de contrat d'un Repository
 
 Les opérations CRUD d'un Repository se testent de la même façon : un jeu de tests, exécuté sur le fake et sur SQLite.
-Le fake range des copies des livres, comme la base rend des lignes neuves :
+Le fake range des copies des livres, comme SQLite rend des lignes neuves :
 
 ```python
 class LivreRepositoryEnMemoire:
@@ -1994,7 +2000,7 @@ le contrat a trouvé la divergence.
 
 ### Testcontainers
 
-Une base SQLite en mémoire est elle-même une doublure légère. Elle se comporte comme SQLite, pas comme PostgreSQL.
+Une base de données SQLite en mémoire est elle-même une doublure légère. Elle se comporte comme SQLite, pas comme PostgreSQL.
 Quand la production tourne sur PostgreSQL, le test d'intégration doit utiliser PostgreSQL.
 [Testcontainers](https://testcontainers.com/) démarre un vrai conteneur Docker pour la durée des tests.
 
@@ -2050,7 +2056,7 @@ Martin Fowler distingue deux manières d'écrire un test unitaire ([UnitTest](ht
 | **Social** | la classe testée travaille avec ses vrais collaborateurs proches | fakes, objets réels |
 | **Intégration** | plusieurs composants, dont une technologie réelle | aucune sur la technologie testée |
 
-Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit une frontière (base, réseau, fichier).
+Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit une frontière (base de données, réseau, fichier).
 
 ### Les tests de bookai après refactoring
 
@@ -2163,7 +2169,7 @@ flowchart LR
     RMEM[LivreRepositoryEnMemoire] -.-> REPO
 ```
 
-Le Repository est le port sortant le plus courant d'une architecture hexagonale : il garde les objets du modèle sans que le domaine connaisse la base.
+Le Repository est le port sortant le plus courant d'une architecture hexagonale : il garde les objets du modèle sans que le domaine connaisse l'infrastructure de persistance.
 `Catalogue` est un port plus étroit, qui répond à une question. Le même schéma s'applique aux deux : port dans le domaine, adaptateurs à l'extérieur,
 choix de l'adaptateur dans la racine de composition.
 
@@ -2190,7 +2196,7 @@ Le domaine ne change pas. Seuls `adaptateurs/api.py` et `composition.py` évolue
 ### Vertical Slice Architecture (VSA)
 
 L'architecture en couches (ou hexagonale) découpe par rôle technique : contrôleurs, services, accès aux données.
-La VSA découpe par fonctionnalité : chaque tranche contient tout ce dont une fonctionnalité a besoin, de l'entrée à la base.
+La VSA découpe par fonctionnalité : chaque tranche contient tout ce dont une fonctionnalité a besoin, de l'entrée jusqu'à l'infrastructure de persistance.
 
 ```text
 src/bookai/
@@ -2216,7 +2222,7 @@ Dans l'hexagone, les cas d'usage partagent des repositories : `EmprunterUnLivre`
 qu'une autre fonctionnalité peut utiliser aussi.
 Jimmy Bogard, qui a nommé la VSA ([article](https://www.jimmybogard.com/vertical-slice-architecture/)), refuse la règle rigide
 « le contrôleur appelle un service, qui appelle un repository ». Il traite chaque requête comme un cas d'usage à part,
-avec l'accès aux données qui lui convient. Le handler d'une tranche peut donc interroger la base directement :
+avec l'accès aux données qui lui convient. Le handler d'une tranche peut donc accéder directement à l'infrastructure de persistance (ici SQLite) :
 
 ```python
 # emprunter/handler.py
@@ -2227,10 +2233,10 @@ def emprunter(connexion: sqlite3.Connection, isbn: str) -> None:
     connexion.execute("UPDATE fiche_livre SET disponible = 0 WHERE isbn = ?", (isbn,))
 ```
 
-Aucun repository ne s'intercale entre le handler et la base. La tranche connaît la table et ne lit que les colonnes dont elle a besoin.
+Aucun repository ne s'intercale entre le handler et l'infrastructure de persistance. La tranche connaît la table et ne lit que les colonnes dont elle a besoin.
 Trois conséquences :
 
-- le test de la tranche traverse le handler et une vraie base SQLite en mémoire ; il n'a pas besoin d'un fake ;
+- le test de la tranche traverse le handler et une vraie base de données SQLite en mémoire ; il n'a pas besoin d'un fake ;
 - un changement de schéma touche chaque tranche qui utilise la table ;
 - deux tranches qui lisent la même table dupliquent du SQL.
 
@@ -2244,7 +2250,7 @@ Une tranche peut aussi garder un port, comme `facturer/catalogue.py` ci-dessus. 
 | Ajouter une fonctionnalité | touche plusieurs dossiers | ajoute un dossier |
 | Règles métier partagées | naturelles dans le domaine | à placer dans `partage/`, avec discipline |
 | Accès aux données | un repository par objet racine, partagé par les cas d'usage | chaque tranche choisit : requêtes directes dans son handler, ou son propre port |
-| Remplacer une technologie (base, framework) | un adaptateur | à refaire tranche par tranche |
+| Remplacer une technologie (infrastructure de persistance, framework) | un adaptateur | à refaire tranche par tranche |
 | Risque | abstractions en excès, fichiers de transit | duplication, dérive entre tranches |
 | Convient à | domaine riche, règles partagées, longue durée | nombreuses fonctionnalités indépendantes, équipes en parallèle |
 
@@ -2286,7 +2292,7 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
     Ce conteneur n'a aucun lien avec Docker. Il gère aussi la durée de vie des objets (singleton, scoped, transient). Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
     Pour les opérations CRUD sur les objets du modèle, l'abstraction a un nom : le Repository.
-    Il parle le vocabulaire du domaine, rend des objets du domaine et cache le stockage.
+    Il parle le vocabulaire du domaine, rend des objets du domaine et cache l'infrastructure de persistance.
 12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
 13. Un test de contrat garde le fake honnête.
 14. Solitaire, social, intégration : chaque catégorie répond à un risque différent.
