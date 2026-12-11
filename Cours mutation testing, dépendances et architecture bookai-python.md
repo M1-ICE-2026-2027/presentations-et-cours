@@ -1572,7 +1572,7 @@ Une abstraction claire rapporte trois choses :
 | Un contrat | la signature, les erreurs levées, les cas limites : ce que toute implémentation promet et ce que tout client peut supposer. Le test de contrat du bloc 10 le vérifie. |
 | Le découplage de l'implémentation | le calcul de prix ignore SQLite. On change d'adaptateur ou on met un fake sans toucher au client. |
 
-Ces apports demandent une abstraction bien faite. Les défauts qui la rendent coûteuse sont listés dans « Quand l'abstraction coûte ».
+Ces apports supposent une abstraction bien faite. « Une abstraction mal faite » liste les défauts qui les font perdre, et « Le test justifie l'abstraction » dit quand en créer une.
 
 ### Un contrat qui ne se voit pas
 
@@ -1762,22 +1762,54 @@ Le découpage des tables n'entre pas en compte.
 | 11 Catégories de tests | le cas d'usage avec le fake est un test unitaire social ; l'adaptateur SQLite relève de l'intégration |
 | 12 Architecture hexagonale | le port sortant de persistance de l'hexagone. La VSA (découpage par fonctionnalité) laisse chaque tranche choisir : son propre port, ou un accès direct à l'infrastructure de persistance |
 
-### Quand l'abstraction coûte
+### Une abstraction mal faite
 
-Une abstraction claire rapporte plus qu'elle ne coûte. Le coût vient d'une abstraction mal faite. Quatre défauts :
+Quatre défauts font perdre à une abstraction ses apports :
 
 | Défaut | Effet | Dans bookai |
 |--------|-------|-------------|
 | Elle viole la substitution (LSP) | le client doit connaître l'implémentation (`isinstance`) : l'abstraction ne sert plus | un catalogue qui rend `Decimal(0)` pour un ISBN inconnu |
 | Elle laisse fuir l'implémentation | les clients dépendent de la technique : le découplage disparaît | un port avec `execute(sql)`, ou qui rend des lignes |
 | Elle est trop large (ISP) | des implémentations lèvent `NotImplementedError`, autre violation de LSP | un `Catalogue` doté de `ajouter_livre`, `supprimer`, `exporter`, que le calcul de prix n'utilise pas |
-| Elle est devinée à l'avance | sa forme se refait à chaque nouveau besoin | un `Protocol` sans deuxième implémentation ni test qui le réclame |
+| Aucun test ne la justifie | sa forme n'est vérifiée par rien : elle se fige sur une supposition et se refait au premier vrai besoin | un `Protocol` sans test qui le réclame : ni doublure dans un test solitaire, ni deuxième implémentation dans un test de contrat |
 
-Une abstraction qui évite ces défauts livre ses trois apports sans contrepartie notable. Trois règles disent quand en créer une :
+Les trois premiers défauts se corrigent par la conception. Le quatrième se règle par les tests.
 
-1. Il existe déjà deux implémentations, ou un test en a besoin. Ici : SQLite et la version en mémoire des tests.
-2. La dépendance sort du processus (base de données, réseau, horloge, système de fichiers).
-3. Le contrat est clair : on sait écrire ce que toute implémentation promet. Une interface devinée « au cas où » se fige sur une forme qui ne sert à personne.
+### Le test justifie l'abstraction
+
+Une abstraction se justifie par un test qui en a besoin. Le bloc 6 a donné la méthode : pour chaque collaborateur, dire si un test social est possible.
+Fowler décrit le test social comme un test où la classe travaille avec ses vrais collaborateurs ([UnitTest](https://martinfowler.com/bliki/UnitTest.html)).
+
+| Collaborateur | Test social possible ? | Abstraction |
+|---------------|------------------------|-------------|
+| `Book` | oui : objet en mémoire, déterministe, rapide | aucune. Le test utilise le vrai `Book`. |
+| `prix_du_livre` (infrastructure de persistance, état partagé) | non : le test ne choisit pas ses données | oui. `Catalogue` donne sa place à un stub ou à un fake. |
+| L'horloge (un futur calcul de retard d'emprunt) | non : le résultat change à chaque exécution | oui. Un port `Horloge` reçoit un fake qui rend l'heure voulue (bloc 10, exercice 1). |
+
+Le raisonnement tient en deux cas :
+
+- Le test social est possible, rapide et déterministe. Rien ne demande de remplacer le collaborateur, donc rien ne demande d'abstraction.
+  Une interface devant `Book` ne servirait à aucun test.
+- Le collaborateur est gênant (*awkward*, dit Fowler) : infrastructure de persistance, réseau, horloge, état partagé.
+  Le test social devient impossible ou fragile. Le test doit poser un remplaçant à cet endroit, et un remplaçant a besoin d'une abstraction à substituer.
+
+L'abstraction apparaît donc à la frontière que le test social ne peut pas franchir. Trois sortes de tests la justifient, et la vérifient :
+
+| Test | Ce qu'il justifie |
+|------|-------------------|
+| Test solitaire avec une doublure (stub, espion) | l'existence du port : la doublure s'y branche |
+| Test social avec un fake en mémoire | une seconde implémentation, utilisable par beaucoup de tests |
+| Test de contrat sur toutes les implémentations | le contrat : le fake et l'adaptateur réel se substituent l'un à l'autre (LSP) |
+
+En pratique, on écrit le test d'abord. Le test social de `CalculateurDePrix` avec de vrais `Book` s'écrit sans abstraction.
+Le test du prix ne peut pas choisir ses données et dépend de SQLite : c'est lui qui fait naître `Catalogue`. Le test de contrat vient ensuite, quand le fake apparaît.
+Un `Protocol` que ni un test solitaire, ni un test de contrat n'exerce se devine : rien ne dit qu'il a la bonne forme.
+
+Trois règles résument la décision :
+
+1. Un test la réclame : un test solitaire a besoin d'une doublure, ou un test de contrat tourne sur deux implémentations. Ici : SQLite et la version en mémoire des tests.
+2. Le collaborateur refuse le test social : il sort du processus (base de données, réseau, horloge, système de fichiers) ou son état est partagé.
+3. Le contrat est clair : on sait écrire ce que toute implémentation promet.
 
 `Book` n'a pas besoin d'interface : il appartient au domaine. Sa persistance en reçoit une, le Repository.
 
@@ -1791,7 +1823,7 @@ ou quand les tests veulent un fake. Si le domaine accepte de dépendre de l'ORM,
 ### Exercices
 
 1. Écrivez un `Protocol` pour la remise : `ReglesDeRemise` avec une méthode `appliquer(livres) -> Decimal`.
-   Faut-il le créer maintenant ? Appliquez les trois règles.
+   Faut-il le créer maintenant ? Écrivez d'abord un test social avec la vraie règle, puis appliquez les trois règles.
 2. Écrivez `MembreRepository` pour `LibraryMember` (ajouter, trouver par `member_id`, lister, supprimer). Que devient `Library` ?
 3. Classez ces besoins : repository, port étroit ou aucun port. « Le prix d'un livre », « enregistrer un nouveau livre »,
    « le taux de TVA du jour », « supprimer un membre », « l'heure courante ».
@@ -2105,6 +2137,8 @@ Martin Fowler distingue deux manières d'écrire un test unitaire ([UnitTest](ht
 
 Les deux premiers tournent en mémoire, en millisecondes. Le troisième franchit une frontière (base de données, réseau, fichier).
 
+Le choix entre solitaire et social décide des abstractions nécessaires (bloc 8) : un collaborateur qui accepte un test social n'a pas besoin d'interface.
+
 ### Les tests de bookai après refactoring
 
 | Test | Type | Pourquoi |
@@ -2339,6 +2373,7 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
     Ce conteneur n'a aucun lien avec Docker. Il gère aussi la durée de vie des objets (singleton, scoped, transient). Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
     Une abstraction claire porte un contrat que toute implémentation respecte (LSP) : le type dit la signature, le test de contrat dit le comportement.
+    Un test la justifie : une doublure dans un test solitaire, ou deux implémentations dans un test de contrat. Un collaborateur qui accepte un test social n'en a pas besoin.
     Pour les opérations CRUD sur les objets du modèle, l'abstraction a un nom : le Repository.
     Il parle le vocabulaire du domaine, rend des objets du domaine et cache l'infrastructure de persistance.
 12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
