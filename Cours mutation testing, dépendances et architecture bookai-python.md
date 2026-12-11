@@ -1418,6 +1418,12 @@ Un conteneur décide aussi combien de temps vit chaque objet. La plupart des con
 | **Scoped** (portée) | une instance par portée, le plus souvent une requête HTTP | un calculateur par requête | `AddScoped` | `request` (web) |
 | **Transient** | une instance neuve à chaque demande | un objet sans état, créé à la demande | `AddTransient` | `prototype` |
 
+![Durées de vie : le logger singleton est créé au démarrage de l'application, le contexte de base de données scoped à chaque requête HTTP, le service transient à chaque injection](https://cdn.c-sharpcorner.com/article/net-co-understanding-of-scopes-and-lifetime-management/scopes-ifetime.webp)
+
+Source : [Scopes and Lifetime Management](https://www.c-sharpcorner.com/article/net-co-understanding-of-scopes-and-lifetime-management/), C# Corner.
+Le logger (singleton) naît au démarrage. Le contexte de base de données (scoped) naît à chaque requête et sert tous les objets de cette requête.
+Le service transient est recréé à chaque injection.
+
 Le `_CONNEXION` global, plus haut, est un choix de durée de vie fait sans le dire. Avec un conteneur, le choix s'écrit en un endroit.
 Un conteneur neuf par test redonne un état propre : l'ISBN `777` ne pose plus de conflit.
 
