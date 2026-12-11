@@ -544,7 +544,7 @@ Le cours écrit ses propres types pour montrer leur contenu. Sur un projet, une 
 
 ### Une signature honnête
 
-Les types du domaine et la version à `Either` du catalogue (le bloc 8 garde la version à exception) :
+Les types du domaine et la version à `Either` du catalogue (le `Catalogue` du bloc 8 garde la version à exception ; le `LivreRepository` du même bloc rend des `Resultat`) :
 
 ```python
 Isbn = NewType("Isbn", str)
@@ -1732,18 +1732,32 @@ Le jour où les livres doivent survivre au programme, deux voies s'offrent :
 #### Le port
 
 ```python
+@dataclass(frozen=True)
+class LivreDejaPresent:
+    isbn: str
+
+
+@dataclass(frozen=True)
+class LivreAbsent:
+    isbn: str
+
+
+@dataclass(frozen=True)
+class PersistanceIndisponible:
+    raison: str
+
+
 class LivreRepository(Protocol):
     """Les livres du domaine, vus comme une collection.
 
-    Erreurs : `ajouter` lève `LivreDejaPresentError` si l'ISBN existe ;
-    `mettre_a_jour` et `supprimer` lèvent `LivreInconnuError` si l'ISBN est absent.
+    Aucune exception ne sort du port : chaque opération rend un `Resultat` (bloc 3).
     """
 
-    def ajouter(self, livre: Book) -> None: ...
-    def trouver(self, isbn: str) -> Book | None: ...
-    def lister(self) -> Sequence[Book]: ...
-    def mettre_a_jour(self, livre: Book) -> None: ...
-    def supprimer(self, isbn: str) -> None: ...
+    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]: ...
+    def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]: ...
+    def lister(self) -> Resultat[Sequence[Book], PersistanceIndisponible]: ...
+    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]: ...
+    def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]: ...
 ```
 
 Les quatre opérations CRUD sont là : créer (`ajouter`), lire (`trouver`, `lister`), modifier (`mettre_a_jour`), supprimer (`supprimer`).
@@ -1752,56 +1766,78 @@ Quatre règles de conception :
 1. Le vocabulaire est celui du métier. On ne voit ni `execute(sql)`, ni `commit`, ni `Session`.
 2. Le port échange des objets du domaine (`Book`). Les lignes, les dictionnaires et les objets d'ORM restent dans l'adaptateur.
 3. Le port appartient au domaine, comme `Catalogue` (inversion des dépendances, plus haut).
-4. Le contrat se lit dans les types : `trouver` rend `Book | None` (bloc 3).
-   Les erreurs `LivreDejaPresentError` (`ajouter`) et `LivreInconnuError` (`mettre_a_jour`, `supprimer`) sont documentées
-   et fixées par un test de contrat (bloc 10).
+4. Le contrat se lit dans les types (bloc 3) : chaque opération rend un `Resultat`, et la signature liste les erreurs possibles.
+   `LivreDejaPresent`, `LivreAbsent` sont des cas métier. `PersistanceIndisponible` couvre la panne de l'infrastructure (base inaccessible, disque plein).
+   Aucune exception ne franchit le port, y compris celles de la technique. Un test de contrat fixe ce comportement (bloc 10).
 
 #### L'adaptateur SQLite
 
 ```python
-class LivreRepositorySqlite:
-    def __init__(self, connexion: sqlite3.Connection) -> None:
-        self._connexion = connexion
+def creer_schema(connexion: sqlite3.Connection) -> Resultat[None, PersistanceIndisponible]:
+    try:
         connexion.execute(
             "CREATE TABLE IF NOT EXISTS fiche_livre ("
             "isbn TEXT PRIMARY KEY, titre TEXT NOT NULL, auteur TEXT NOT NULL, "
             "annee INTEGER NOT NULL, disponible INTEGER NOT NULL)"
         )
+    except sqlite3.Error as erreur:
+        return Err(PersistanceIndisponible(str(erreur)))
+    return Ok(None)
 
-    def ajouter(self, livre: Book) -> None:
+
+class LivreRepositorySqlite:
+    def __init__(self, connexion: sqlite3.Connection) -> None:
+        self._connexion = connexion
+
+    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]:
         try:
             self._connexion.execute(
                 "INSERT INTO fiche_livre VALUES (?, ?, ?, ?, ?)",
                 (livre.isbn(), livre.title(), livre.author(), livre.year(), livre.is_available()),
             )
         except sqlite3.IntegrityError:
-            raise LivreDejaPresentError(livre.isbn()) from None
+            return Err(LivreDejaPresent(livre.isbn()))
+        except sqlite3.Error as erreur:
+            return Err(PersistanceIndisponible(str(erreur)))
+        return Ok(None)
 
-    def trouver(self, isbn: str) -> Book | None:
-        ligne = self._connexion.execute(
-            "SELECT titre, auteur, annee, disponible FROM fiche_livre WHERE isbn = ?", (isbn,)
-        ).fetchone()
-        return None if ligne is None else _en_livre(isbn, *ligne)
+    def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
+        try:
+            ligne = self._connexion.execute(
+                "SELECT titre, auteur, annee, disponible FROM fiche_livre WHERE isbn = ?", (isbn,)
+            ).fetchone()
+        except sqlite3.Error as erreur:
+            return Err(PersistanceIndisponible(str(erreur)))
+        if ligne is None:
+            return Err(LivreAbsent(isbn))
+        return Ok(_en_livre(isbn, *ligne))
 
-    def lister(self) -> Sequence[Book]:
-        lignes = self._connexion.execute(
-            "SELECT isbn, titre, auteur, annee, disponible FROM fiche_livre ORDER BY isbn"
-        ).fetchall()
-        return tuple(_en_livre(*ligne) for ligne in lignes)
+    def lister(self) -> Resultat[Sequence[Book], PersistanceIndisponible]:
+        try:
+            lignes = self._connexion.execute(
+                "SELECT isbn, titre, auteur, annee, disponible FROM fiche_livre ORDER BY isbn"
+            ).fetchall()
+        except sqlite3.Error as erreur:
+            return Err(PersistanceIndisponible(str(erreur)))
+        return Ok(tuple(_en_livre(*ligne) for ligne in lignes))
 
-    def mettre_a_jour(self, livre: Book) -> None:
-        curseur = self._connexion.execute(
-            "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? "
-            "WHERE isbn = ?",
-            (livre.title(), livre.author(), livre.year(), livre.is_available(), livre.isbn()),
-        )
-        if curseur.rowcount == 0:
-            raise LivreInconnuError(livre.isbn())
+    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+        try:
+            curseur = self._connexion.execute(
+                "UPDATE fiche_livre SET titre = ?, auteur = ?, annee = ?, disponible = ? "
+                "WHERE isbn = ?",
+                (livre.title(), livre.author(), livre.year(), livre.is_available(), livre.isbn()),
+            )
+        except sqlite3.Error as erreur:
+            return Err(PersistanceIndisponible(str(erreur)))
+        return Err(LivreAbsent(livre.isbn())) if curseur.rowcount == 0 else Ok(None)
 
-    def supprimer(self, isbn: str) -> None:
-        curseur = self._connexion.execute("DELETE FROM fiche_livre WHERE isbn = ?", (isbn,))
-        if curseur.rowcount == 0:
-            raise LivreInconnuError(isbn)
+    def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+        try:
+            curseur = self._connexion.execute("DELETE FROM fiche_livre WHERE isbn = ?", (isbn,))
+        except sqlite3.Error as erreur:
+            return Err(PersistanceIndisponible(str(erreur)))
+        return Err(LivreAbsent(isbn)) if curseur.rowcount == 0 else Ok(None)
 
 
 def _en_livre(isbn: str, titre: str, auteur: str, annee: int, disponible: int) -> Book:
@@ -1812,7 +1848,10 @@ def _en_livre(isbn: str, titre: str, auteur: str, annee: int, disponible: int) -
 ```
 
 L'adaptateur est le seul endroit qui connaît le schéma, le SQL et la correspondance entre une ligne et un objet (`_en_livre`).
-Il traduit aussi les erreurs techniques : `sqlite3.IntegrityError` devient `LivreDejaPresentError`. Le domaine ne voit jamais `sqlite3`.
+Il traduit les erreurs techniques en valeurs : `sqlite3.IntegrityError` devient `Err(LivreDejaPresent)`, toute autre `sqlite3.Error` devient `Err(PersistanceIndisponible)`.
+Le domaine ne voit jamais `sqlite3`, ni une exception de `sqlite3`.
+La création de la table sort du constructeur, qui ne fait plus rien d'autre que ranger la connexion : `creer_schema` rend elle aussi un `Resultat`, et la racine de composition l'appelle au démarrage.
+Une ligne corrompue qui romprait un invariant de `Book` reste une exception : c'est un défaut des données ou du programme, pas un cas attendu (bloc 3).
 
 #### Le cas d'usage qui reçoit le repository
 
@@ -1821,16 +1860,18 @@ class EmprunterUnLivre:
     def __init__(self, livres: LivreRepository) -> None:     # injection par le constructeur (bloc 7)
         self._livres = livres
 
-    def executer(self, isbn: str) -> None:
-        livre = self._livres.trouver(isbn)
-        if livre is None:
-            raise LivreInconnuError(isbn)
+    def executer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
+        return self._livres.trouver(isbn).and_then(self._emprunter)
+
+    def _emprunter(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
         livre.borrow()
-        self._livres.mettre_a_jour(livre)
+        return self._livres.mettre_a_jour(livre)
 ```
 
 La racine de composition choisit l'adaptateur : `EmprunterUnLivre(LivreRepositorySqlite(connexion))` à la main,
 ou `conteneur.register(LivreRepository, LivreRepositorySqlite)` avec `punq`. Un test passe `LivreRepositoryEnMemoire` (bloc 10).
+
+L'erreur de `trouver` traverse `and_then` sans exécuter l'emprunt (bloc 3) : le cas d'usage n'a ni `if`, ni `try`.
 
 Le livre rendu par `trouver` est reconstruit à partir des données conservées par l'infrastructure de persistance. Sans `mettre_a_jour`, l'emprunt serait perdu.
 Le bloc 10 en fait un test.
@@ -1937,7 +1978,7 @@ ou quand les tests veulent un fake. Si le domaine accepte de dépendre de l'ORM,
 2. Écrivez `MembreRepository` pour `LibraryMember` (ajouter, trouver par `member_id`, lister, supprimer). Que devient `Library` ?
 3. Classez ces besoins : repository, port étroit ou aucun port. « Le prix d'un livre », « enregistrer un nouveau livre »,
    « le taux de TVA du jour », « supprimer un membre », « l'heure courante ».
-4. Donnez une implémentation de `LivreRepository` qui respecte la signature et viole la substitution (indice : `supprimer` d'un ISBN absent).
+4. Donnez une implémentation de `LivreRepository` qui respecte la signature et viole la substitution (indice : `supprimer` d'un ISBN absent rend `Ok(None)` au lieu de `Err(LivreAbsent(...))`).
    `pyright` l'accepte-t-il ? Quel test de contrat la refuse ?
 
 ## 9 - Découplage
@@ -2130,27 +2171,30 @@ class LivreRepositoryEnMemoire:
     def __init__(self) -> None:
         self._livres: dict[str, Book] = {}
 
-    def ajouter(self, livre: Book) -> None:
+    def ajouter(self, livre: Book) -> Resultat[None, LivreDejaPresent | PersistanceIndisponible]:
         if livre.isbn() in self._livres:
-            raise LivreDejaPresentError(livre.isbn())
+            return Err(LivreDejaPresent(livre.isbn()))
         self._livres[livre.isbn()] = copy.copy(livre)
+        return Ok(None)
 
-    def trouver(self, isbn: str) -> Book | None:
+    def trouver(self, isbn: str) -> Resultat[Book, LivreAbsent | PersistanceIndisponible]:
         livre = self._livres.get(isbn)
-        return None if livre is None else copy.copy(livre)
+        return Err(LivreAbsent(isbn)) if livre is None else Ok(copy.copy(livre))
 
-    def lister(self) -> Sequence[Book]:
-        return tuple(copy.copy(self._livres[isbn]) for isbn in sorted(self._livres))
+    def lister(self) -> Resultat[Sequence[Book], PersistanceIndisponible]:
+        return Ok(tuple(copy.copy(self._livres[isbn]) for isbn in sorted(self._livres)))
 
-    def mettre_a_jour(self, livre: Book) -> None:
+    def mettre_a_jour(self, livre: Book) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
         if livre.isbn() not in self._livres:
-            raise LivreInconnuError(livre.isbn())
+            return Err(LivreAbsent(livre.isbn()))
         self._livres[livre.isbn()] = copy.copy(livre)
+        return Ok(None)
 
-    def supprimer(self, isbn: str) -> None:
+    def supprimer(self, isbn: str) -> Resultat[None, LivreAbsent | PersistanceIndisponible]:
         if isbn not in self._livres:
-            raise LivreInconnuError(isbn)
+            return Err(LivreAbsent(isbn))
         del self._livres[isbn]
+        return Ok(None)
 ```
 
 Le test de contrat :
@@ -2161,37 +2205,51 @@ def livres(request: pytest.FixtureRequest) -> LivreRepository:
     fabrique: Callable[[], LivreRepository] = request.param
     return fabrique()
 
-def test_isbn_absent_rend_none(livres: LivreRepository) -> None:
-    assert livres.trouver("999") is None
+def test_isbn_absent_rend_une_erreur(livres: LivreRepository) -> None:
+    assert livres.trouver("999") == Err(LivreAbsent("999"))
 
-def test_ajouter_deux_fois_le_meme_isbn_leve_une_erreur(livres: LivreRepository) -> None:
+def test_ajouter_deux_fois_le_meme_isbn_rend_une_erreur(livres: LivreRepository) -> None:
     livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
-    with pytest.raises(LivreDejaPresentError, match="111"):
-        livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
+    assert livres.ajouter(Book("Dune", "Herbert", 1965, "111")) == Err(LivreDejaPresent("111"))
+
+def test_supprimer_un_isbn_absent_rend_une_erreur(livres: LivreRepository) -> None:
+    assert livres.supprimer("999") == Err(LivreAbsent("999"))
 
 def test_mettre_a_jour_conserve_l_etat(livres: LivreRepository) -> None:
     livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
-    livre = livres.trouver("111")
-    assert livre is not None
-    livre.borrow()
-    livres.mettre_a_jour(livre)
+    trouve = livres.trouver("111")
+    assert isinstance(trouve, Ok)
+    trouve.valeur.borrow()
+    livres.mettre_a_jour(trouve.valeur)
     relu = livres.trouver("111")
-    assert relu is not None
-    assert not relu.is_available()
+    assert isinstance(relu, Ok)
+    assert not relu.valeur.is_available()
 
 def test_modifier_sans_mettre_a_jour_ne_change_rien(livres: LivreRepository) -> None:
     livres.ajouter(Book("Dune", "Herbert", 1965, "111"))
-    livre = livres.trouver("111")
-    assert livre is not None
-    livre.borrow()
+    trouve = livres.trouver("111")
+    assert isinstance(trouve, Ok)
+    trouve.valeur.borrow()
     relu = livres.trouver("111")
-    assert relu is not None
-    assert relu.is_available()
+    assert isinstance(relu, Ok)
+    assert relu.valeur.is_available()
 ```
 
-Le dernier test attrape un défaut classique des fakes. Un fake qui stocke et rend la même instance de `Book` voit `livre.borrow()` dans son dictionnaire,
+Le test `test_modifier_sans_mettre_a_jour_ne_change_rien` attrape un défaut classique des fakes. Un fake qui stocke et rend la même instance de `Book` voit `livre.borrow()` dans son dictionnaire,
 sans `mettre_a_jour`. SQLite relit une ligne neuve et ne le voit pas. Avec ce fake, le test échoue sur `[fake]` et réussit sur `[sqlite]` :
 le contrat a trouvé la divergence.
+
+Un test propre à SQLite vérifie qu'une panne de la base devient un `Err` :
+
+```python
+def test_base_fermee_rend_persistance_indisponible() -> None:
+    connexion = sqlite3.connect(":memory:")
+    depot = LivreRepositorySqlite(connexion)
+    connexion.close()
+    resultat = depot.lister()
+    assert isinstance(resultat, Err)
+    assert isinstance(resultat.erreur, PersistanceIndisponible)
+```
 
 ### Testcontainers
 
@@ -2429,13 +2487,14 @@ avec l'accès aux données qui lui convient. Le handler d'une tranche peut donc 
 
 ```python
 # emprunter/handler.py
-def emprunter(connexion: sqlite3.Connection, isbn: str) -> None:
+def emprunter(connexion: sqlite3.Connection, isbn: str) -> Resultat[None, LivreAbsent]:
     ligne = connexion.execute(
         "SELECT disponible FROM fiche_livre WHERE isbn = ?", (isbn,)
     ).fetchone()
     if ligne is None:
-        raise LivreInconnuError(isbn)
+        return Err(LivreAbsent(isbn))
     connexion.execute("UPDATE fiche_livre SET disponible = 0 WHERE isbn = ?", (isbn,))
+    return Ok(None)
 ```
 
 Aucun repository ne s'intercale entre le handler et l'infrastructure de persistance. La tranche connaît la table et ne lit que les colonnes dont elle a besoin.
