@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 930" role="img" font-family="'Helvetica Neue', Arial, sans-serif" aria-label="Inversion des dépendances. Avant : le calculateur de prix importe SQLite. Après : le calculateur dépend du port Catalogue, détenu par le domaine, et l'adaptateur SQLite dépend du port. La racine de composition crée l'adaptateur et l'injecte dans le calculateur. Sous le schéma, les cinq principes SOLID, avec le D mis en évidence.">
+<title>Inversion des dépendances (DIP), injection (DI) et inversion de contrôle (IoC)</title>
+<defs>
+<marker id="dk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1e2a4a"/></marker>
+<marker id="or" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker>
+<marker id="gr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0c8f68"/></marker>
+<marker id="rd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c92a2a"/></marker>
+</defs>
+<rect width="1100" height="930" fill="#ffffff"/>
+<text x="550.0" y="40" font-size="26" font-weight="700" fill="#1e2a4a" text-anchor="middle">Inversion des dépendances : DIP, DI et IoC</text>
+<rect x="30" y="66" width="1040" height="200" rx="14" fill="#fff5f5" stroke="#ffc9c9"/>
+<text x="50" y="94" font-size="16" font-weight="700" fill="#c92a2a" text-anchor="start">AVANT : le haut niveau dépend du bas niveau</text>
+<rect x="90" y="130" width="280" height="70" rx="10" fill="#fff" stroke="#c92a2a" stroke-width="2"/>
+<text x="230.0" y="161.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">CalculateurDePrix</text>
+<text x="230.0" y="179.0" font-size="12" fill="#5b6785" text-anchor="middle">domaine (haut niveau)</text>
+<rect x="730" y="130" width="280" height="70" rx="10" fill="#fff" stroke="#c92a2a" stroke-width="2"/>
+<text x="870.0" y="161.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">sqlite3 · _CONNEXION</text>
+<text x="870.0" y="179.0" font-size="12" fill="#5b6785" text-anchor="middle">infrastructure (bas niveau)</text>
+<line x1="372" y1="165" x2="726" y2="165" stroke="#c92a2a" stroke-width="3" marker-end="url(#rd)"/>
+<text x="549" y="154" font-size="13" font-weight="600" fill="#c92a2a" text-anchor="middle">importe et crée lui-même</text>
+<text x="549" y="238" font-size="13" font-weight="400" fill="#1e2a4a" text-anchor="middle">La flèche de code va du domaine vers SQLite : changer de base ou tester sans base oblige à modifier le domaine.</text>
+<rect x="30" y="286" width="1040" height="400" rx="14" fill="#f4fbf7" stroke="#b2e5cf"/>
+<text x="50" y="314" font-size="16" font-weight="700" fill="#0c8f68" text-anchor="start">APRÈS : les deux dépendent d'une abstraction que le domaine possède</text>
+<rect x="380" y="340" width="340" height="52" rx="10" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+<text x="550.0" y="362.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">Racine de composition</text>
+<text x="550.0" y="380.0" font-size="12" fill="#5b6785" text-anchor="middle">crée les objets et les assemble (IoC)</text>
+<rect x="60" y="430" width="590" height="170" rx="12" fill="#e7f5ff" stroke="#74c0fc" stroke-width="1.5"/>
+<text x="80" y="588" font-size="12.5" font-weight="700" fill="#3b5bdb" text-anchor="start">DOMAINE</text>
+<rect x="690" y="430" width="350" height="170" rx="12" fill="#f8f0fc" stroke="#d0bfff" stroke-width="1.5"/>
+<text x="710" y="588" font-size="12.5" font-weight="700" fill="#7048e8" text-anchor="start">INFRASTRUCTURE</text>
+<rect x="90" y="490" width="230" height="70" rx="10" fill="#fff" stroke="#3b5bdb" stroke-width="2"/>
+<text x="205.0" y="521.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">CalculateurDePrix</text>
+<text x="205.0" y="539.0" font-size="12" fill="#5b6785" text-anchor="middle">le client</text>
+<rect x="390" y="490" width="230" height="70" rx="10" fill="#fff" stroke="#0c8f68" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="505.0" y="521.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">Catalogue</text>
+<text x="505.0" y="539.0" font-size="12" fill="#5b6785" text-anchor="middle">«Protocol» : le port</text>
+<rect x="730" y="490" width="270" height="70" rx="10" fill="#fff" stroke="#7048e8" stroke-width="2"/>
+<text x="865.0" y="521.0" font-size="15" font-weight="700" fill="#1e2a4a" text-anchor="middle">CatalogueSqlite</text>
+<text x="865.0" y="539.0" font-size="12" fill="#5b6785" text-anchor="middle">l'adaptateur</text>
+<line x1="322" y1="525" x2="386" y2="525" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<text x="354" y="480" font-size="12" font-weight="600" fill="#1e2a4a" text-anchor="middle">dépend de</text>
+<line x1="726" y1="525" x2="624" y2="525" stroke="#0c8f68" stroke-width="4" marker-end="url(#gr)"/>
+<text x="675" y="482" font-size="12" font-weight="700" fill="#0c8f68" text-anchor="middle">implémente</text>
+<text x="675" y="498" font-size="12" font-weight="700" fill="#0c8f68" text-anchor="middle">(DIP)</text>
+<line x1="440" y1="394" x2="250" y2="486" stroke="#e8590c" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<text x="285" y="424" font-size="12.5" font-weight="700" fill="#e8590c" text-anchor="end">injecte (DI)</text>
+<line x1="660" y1="394" x2="840" y2="486" stroke="#e8590c" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<text x="790" y="424" font-size="12.5" font-weight="700" fill="#e8590c" text-anchor="start">crée</text>
+<text x="550" y="634" font-size="13" font-weight="400" fill="#1e2a4a" text-anchor="middle">La flèche de code de l'adaptateur pointe vers le domaine. À l'exécution, la racine crée l'adaptateur et le donne au calculateur.</text>
+<text x="550" y="656" font-size="13" font-weight="400" fill="#1e2a4a" text-anchor="middle">Le calculateur ignore SQLite. Un fake en mémoire (bloc 10) prend la place de l'adaptateur sans toucher au domaine.</text>
+<line x1="60" y1="708" x2="110" y2="708" stroke="#1e2a4a" stroke-width="3" marker-end="url(#dk)"/>
+<text x="122" y="712" font-size="12.5" font-weight="400" fill="#1e2a4a" text-anchor="start">dépendance de code (import)</text>
+<line x1="400" y1="708" x2="450" y2="708" stroke="#e8590c" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#or)"/>
+<text x="462" y="712" font-size="12.5" font-weight="400" fill="#1e2a4a" text-anchor="start">flux à l'exécution : construction et injection</text>
+<text x="50" y="752" font-size="16" font-weight="700" fill="#1e2a4a" text-anchor="start">Le lien avec SOLID</text>
+<rect x="30" y="770" width="196" height="130" rx="12" fill="#f8f9fc" stroke="#c9d0e3" stroke-width="1.5"/>
+<circle cx="60" cy="802" r="18" fill="#3b5bdb"/>
+<text x="60" y="808" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">S</text>
+<text x="86" y="800" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">Une seule raison</text>
+<text x="86" y="816" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">de changer</text>
+<text x="44" y="846" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">CalculateurDePrix ne fait</text>
+<text x="44" y="862" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">que le prix (bloc 5)</text>
+<rect x="241" y="770" width="196" height="130" rx="12" fill="#f8f9fc" stroke="#c9d0e3" stroke-width="1.5"/>
+<circle cx="271" cy="802" r="18" fill="#3b5bdb"/>
+<text x="271" y="808" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">O</text>
+<text x="297" y="800" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">Ouvert à</text>
+<text x="297" y="816" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">l'extension</text>
+<text x="255" y="846" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">ajouter un adaptateur sans</text>
+<text x="255" y="862" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">modifier le calculateur</text>
+<rect x="452" y="770" width="196" height="130" rx="12" fill="#f8f9fc" stroke="#c9d0e3" stroke-width="1.5"/>
+<circle cx="482" cy="802" r="18" fill="#3b5bdb"/>
+<text x="482" y="808" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">L</text>
+<text x="508" y="800" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">Substitution</text>
+<text x="508" y="816" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">(Liskov)</text>
+<text x="466" y="846" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">le fake et SQLite</text>
+<text x="466" y="862" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">respectent le même contrat</text>
+<rect x="663" y="770" width="196" height="130" rx="12" fill="#f8f9fc" stroke="#c9d0e3" stroke-width="1.5"/>
+<circle cx="693" cy="802" r="18" fill="#3b5bdb"/>
+<text x="693" y="808" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">I</text>
+<text x="719" y="800" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">Interface</text>
+<text x="719" y="816" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">étroite</text>
+<text x="677" y="846" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">Catalogue n'a qu'une</text>
+<text x="677" y="862" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">méthode</text>
+<rect x="874" y="770" width="196" height="130" rx="12" fill="#e6fcf5" stroke="#0c8f68" stroke-width="3"/>
+<circle cx="904" cy="802" r="18" fill="#0c8f68"/>
+<text x="904" y="808" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">D</text>
+<text x="930" y="800" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">Inversion des</text>
+<text x="930" y="816" font-size="13" font-weight="700" fill="#1e2a4a" text-anchor="start">dépendances</text>
+<text x="888" y="846" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">le port appartient au</text>
+<text x="888" y="862" font-size="12" font-weight="400" fill="#5b6785" text-anchor="start">domaine</text>
+</svg>

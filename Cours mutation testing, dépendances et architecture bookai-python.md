@@ -1626,19 +1626,44 @@ il ne doit donc pas dépendre d'une interface qui le permet. C'est le principe d
 Avant, le module de haut niveau (le calcul de prix) dépend du module de bas niveau (SQLite).
 Après, les deux dépendent d'une abstraction que **le haut niveau possède** :
 
-```mermaid
-flowchart TB
-    subgraph Avant
-        A1[Calcul de prix] --> B1[SQLite]
-    end
-    subgraph Après
-        A2[Calcul de prix] --> I{{Catalogue}}
-        B2[CatalogueSqlite] -.-> I
-    end
-```
+![Inversion des dépendances : avant, le calculateur importe SQLite ; après, le calculateur et l'adaptateur dépendent du port Catalogue, détenu par le domaine ; la racine de composition crée et injecte](inversion-des-dependances.svg)
 
 L'interface `Catalogue` se trouve avec le calcul de prix, pas avec SQLite.
 C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'adaptateur vers le domaine.
+
+#### IoC, DI et DIP : trois notions liées
+
+| Sigle | Nom | Ce qu'il dit | Dans bookai |
+|-------|-----|--------------|-------------|
+| **DIP** | Dependency Inversion Principle | principe de conception sur le **sens des dépendances de code** : le haut niveau et le bas niveau dépendent d'une abstraction que le haut niveau possède | `CatalogueSqlite` importe le port `Catalogue` ; le domaine n'importe pas SQLite |
+| **IoC** | Inversion of Control | l'objet ne crée plus ses collaborateurs ni ne pilote son assemblage : un tiers s'en charge | la racine de composition construit les objets, le calculateur les reçoit |
+| **DI** | Dependency Injection | la technique la plus courante d'IoC : les dépendances arrivent par le constructeur | `CalculateurDePrix(catalogue)` |
+
+Les trois s'emploient séparément :
+
+- DI sans DIP : on injecte `CatalogueSqlite` (la classe concrète) dans le calculateur. Le calculateur ne crée plus sa connexion, mais il importe toujours SQLite.
+- DIP sans conteneur : un assemblage à la main dans `composition.py` suffit (bloc 7).
+- Un conteneur d'injection automatise l'IoC. Il ne garantit pas le DIP : celui-ci se vérifie dans les imports (bloc 13).
+
+Le schéma sépare les deux flèches. La flèche pleine est le DIP : elle se lit dans les `import`. La flèche en pointillés est l'IoC et la DI : elle se produit à l'exécution, au démarrage de l'application.
+
+#### Le lien avec SOLID
+
+SOLID regroupe cinq principes de conception orientée objet (Robert C. Martin). Le bloc 8 les applique tous à la même abstraction `Catalogue` :
+
+| Principe | Énoncé | Dans bookai | Bloc |
+|----------|--------|-------------|------|
+| **S** (SRP, responsabilité unique) | une classe a une seule raison de changer | le calcul de prix quitte `LibraryMember` et vit dans `CalculateurDePrix` | 5 |
+| **O** (OCP, ouvert/fermé) | on étend sans modifier | un adaptateur PostgreSQL s'ajoute sans toucher au calculateur | 8, exercice final |
+| **L** (LSP, substitution de Liskov) | toute implémentation convient au client | `CatalogueEnMemoire` et `CatalogueSqlite` passent le même test de contrat | 8 et 10 |
+| **I** (ISP, ségrégation des interfaces) | un client ne dépend que de ce qu'il utilise | `Catalogue` n'a que `prix_du_livre` | 8 |
+| **D** (DIP, inversion des dépendances) | le haut et le bas niveau dépendent d'une abstraction possédée par le haut niveau | le port `Catalogue` vit dans le domaine | 8 et 12 |
+
+Les cinq principes s'enchaînent. Le SRP isole le calcul de prix. L'ISP réduit son besoin à une méthode. Le DIP place cette abstraction dans le domaine.
+L'OCP et le LSP en sont la conséquence : l'abstraction autorise de nouvelles implémentations, et le contrat garantit qu'elles se valent.
+L'architecture hexagonale (bloc 12) applique le DIP à toute l'application.
+Les métriques du bloc 13 le mesurent : un domaine abstrait et stable, dont l'instabilité I est proche de 0.
+
 
 ### Ce que rapporte une abstraction
 
