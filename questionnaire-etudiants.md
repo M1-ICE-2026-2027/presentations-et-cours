@@ -16,7 +16,8 @@ Les réponses sont utilisées uniquement pour préparer le module. Ne mettez pas
 - Année : [x] M1 &nbsp;&nbsp; [ ] M2
 - Groupe de TD (si connu) :
 
-present au cour de 14h du 11/12
+
+présent au cours de du 11 décembre 
 
 ## 2. Parcours
 
