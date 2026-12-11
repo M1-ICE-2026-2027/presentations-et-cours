@@ -3,7 +3,7 @@
 import math, sys
 
 OUT = sys.argv[1]
-W, H = 1200, 1010
+W, H = 1200, 1170
 CX, CY, R = 600, 520, 330
 STEP = 360 / 14
 NODE_R = 24
@@ -46,7 +46,7 @@ def f(v):
 o = []
 a = o.append
 a(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" '
-  'aria-label="Plan du cours en roue : 14 blocs autour de bookai-python, regroupés en 6 actes (mesurer, nettoyer le code, découpler, tester, architecturer, mesurer et boucler), reliés dans l\'ordre du cours, avec un retour du bloc 13 au bloc 0, et par huit fils thématiques." '
+  'aria-label="Plan du cours en roue : 14 blocs autour de bookai-python, regroupés en 6 actes (mesurer, nettoyer le code, découpler, tester, architecturer, mesurer et boucler), reliés dans l\'ordre du cours, avec un retour du bloc 13 au bloc 0, et par huit fils thématiques repérés par les lettres A à H." '
   'font-family="\'Helvetica Neue\', Arial, sans-serif">')
 a('<title>Plan du cours : du test de mutation à l\'architecture hexagonale</title>')
 a('<desc>Les blocs 0 à 13 sont disposés en roue dans le sens horaire. Un fil continu les relie dans l\'ordre du cours et revient du bloc 13 au bloc 0. Des fils en pointillés relient les blocs qui se répondent.</desc>')
@@ -92,7 +92,7 @@ for k1, k2, rcf, label in chords:
     a(f'<path d="M{f(x1)} {f(y1)} Q{f(cxp)} {f(cyp)} {f(x2)} {f(y2)}" fill="none" stroke="#7a86a8" stroke-width="1.8" stroke-dasharray="6 5" stroke-linecap="round"/>')
     mx = 0.25 * x1 + 0.5 * cxp + 0.25 * x2
     my = 0.25 * y1 + 0.5 * cyp + 0.25 * y2
-    pills.append((mx, my, label))
+    pills.append((mx, my, chr(65 + len(pills))))
 
 # ring thread, one arc per consecutive pair, coloured by source act
 for k in range(14):
@@ -119,11 +119,19 @@ for i, line in enumerate(["Du test de mutation", "à l'architecture", "hexagonal
     a(f'<text x="{CX}" y="{CY-3+i*16}" font-size="12" fill="#ffffff" fill-opacity="0.92" text-anchor="middle">{line}</text>')
 a(f'<text x="{CX}" y="{CY+64}" font-size="11" fill="#ffffff" fill-opacity="0.75" text-anchor="middle">14 blocs · 6 actes</text>')
 
-# pills for thematic threads
-for mx, my, label in pills:
-    w = len(label) * 5.8 + 16
-    a(f'<rect x="{f(mx-w/2)}" y="{f(my-10)}" width="{f(w)}" height="20" rx="10" fill="#ffffff" fill-opacity="0.95" stroke="#c9d0e3"/>')
-    a(f'<text x="{f(mx)}" y="{f(my+4)}" font-size="10.5" fill="#5b6785" text-anchor="middle">{label}</text>')
+# letter badges on thematic threads
+for mx, my, letter in pills:
+    a(f'<circle cx="{f(mx)}" cy="{f(my)}" r="11" fill="#ffffff" stroke="#7a86a8" stroke-width="1.5"/>')
+    a(f'<text x="{f(mx)}" y="{f(my+4.5)}" font-size="13" font-weight="700" fill="#3a4666" text-anchor="middle">{letter}</text>')
+
+# thread legend below the wheel
+a('<text x="40" y="962" font-size="13" font-weight="700" fill="#1e2a4a">Fils thématiques</text>')
+for n, (k1, k2, rcf, label) in enumerate(chords):
+    col, row = divmod(n, 4)
+    x0, y0 = 40 + col * 440, 988 + row * 24
+    a(f'<circle cx="{x0+11}" cy="{y0-4}" r="10" fill="#ffffff" stroke="#7a86a8" stroke-width="1.5"/>')
+    a(f'<text x="{x0+11}" y="{y0+0.5}" font-size="12" font-weight="700" fill="#3a4666" text-anchor="middle">{chr(65+n)}</text>')
+    a(f'<text x="{x0+30}" y="{y0}" font-size="13" fill="#1e2a4a">{label} <tspan fill="#5b6785">(blocs {k1} et {k2})</tspan></text>')
 
 # nodes and labels
 for k, lines, ai in blocks:
@@ -148,6 +156,7 @@ for k, lines, ai in blocks:
         a(f'<text x="{f(lx)}" y="{f(y0+i*16)}" font-size="13.5" fill="#1e2a4a" text-anchor="{anchor}">{line}</text>')
 
 # legend
+a('<g transform="translate(0,150)">')
 lx0, ly0 = 40, 952
 widths = [150, 215, 175, 150, 195]
 x = lx0
@@ -163,6 +172,7 @@ a(f'<polygon points="68,977 78,982 68,987" fill="#5b6785"/>')
 a(f'<text x="92" y="986" font-size="12.5" fill="#1e2a4a">ordre du cours</text>')
 a(f'<line x1="250" y1="982" x2="290" y2="982" stroke="#7a86a8" stroke-width="1.8" stroke-dasharray="6 5" stroke-linecap="round"/>')
 a(f'<text x="302" y="986" font-size="12.5" fill="#1e2a4a">fil thématique entre deux blocs</text>')
+a('</g>')
 a('</svg>')
 
 open(OUT, "w", encoding="utf-8").write("\n".join(o) + "\n")
