@@ -1718,7 +1718,7 @@ Le découpage des tables n'entre pas en compte.
 | 9 Découplage | le niveau « abstrait » : le domaine ignore `sqlite3`, le schéma et la correspondance ligne ↔ objet |
 | 10 Testabilité | un fake en mémoire pour les tests unitaires, un test de contrat sur tous les adaptateurs, Testcontainers pour le vrai SGBD |
 | 11 Catégories de tests | le cas d'usage avec le fake est un test unitaire social ; l'adaptateur SQLite relève de l'intégration |
-| 12 Architecture hexagonale | le port sortant de persistance ; en VSA, une tranche peut accéder à la base sans lui |
+| 12 Architecture hexagonale | le port sortant de persistance de l'hexagone. La VSA (découpage par fonctionnalité) laisse chaque tranche choisir : son propre port, ou un accès direct à la base |
 
 ### Quand ne pas abstraire
 
@@ -2210,6 +2210,32 @@ src/bookai/
 Principe : on minimise le couplage entre tranches et on maximise le couplage à l'intérieur d'une tranche.
 Une modification de « facturer » reste dans le dossier `facturer/`.
 
+#### L'accès aux données dans une tranche
+
+Dans l'hexagone, les cas d'usage partagent des repositories : `EmprunterUnLivre` reçoit un `LivreRepository`,
+qu'une autre fonctionnalité peut utiliser aussi.
+Jimmy Bogard, qui a nommé la VSA ([article](https://www.jimmybogard.com/vertical-slice-architecture/)), refuse la règle rigide
+« le contrôleur appelle un service, qui appelle un repository ». Il traite chaque requête comme un cas d'usage à part,
+avec l'accès aux données qui lui convient. Le handler d'une tranche peut donc interroger la base directement :
+
+```python
+# emprunter/handler.py
+def emprunter(connexion: sqlite3.Connection, isbn: str) -> None:
+    ligne = connexion.execute("SELECT disponible FROM fiche_livre WHERE isbn = ?", (isbn,)).fetchone()
+    if ligne is None:
+        raise LivreInconnuError(isbn)
+    connexion.execute("UPDATE fiche_livre SET disponible = 0 WHERE isbn = ?", (isbn,))
+```
+
+Aucun repository ne s'intercale entre le handler et la base. La tranche connaît la table et ne lit que les colonnes dont elle a besoin.
+Trois conséquences :
+
+- le test de la tranche traverse le handler et une vraie base SQLite en mémoire ; il n'a pas besoin d'un fake ;
+- un changement de schéma touche chaque tranche qui utilise la table ;
+- deux tranches qui lisent la même table dupliquent du SQL.
+
+Une tranche peut aussi garder un port, comme `facturer/catalogue.py` ci-dessus. Le choix se fait tranche par tranche.
+
 ### Comparaison
 
 | Critère | Couches / hexagonale | VSA |
@@ -2217,7 +2243,7 @@ Une modification de « facturer » reste dans le dossier `facturer/`.
 | Découpage | par rôle technique | par fonctionnalité |
 | Ajouter une fonctionnalité | touche plusieurs dossiers | ajoute un dossier |
 | Règles métier partagées | naturelles dans le domaine | à placer dans `partage/`, avec discipline |
-| Accès aux données | un repository par objet racine, dans l'hexagone | requêtes propres à la tranche, souvent sans repository |
+| Accès aux données | un repository par objet racine, partagé par les cas d'usage | chaque tranche choisit : requêtes directes dans son handler, ou son propre port |
 | Remplacer une technologie (base, framework) | un adaptateur | à refaire tranche par tranche |
 | Risque | abstractions en excès, fichiers de transit | duplication, dérive entre tranches |
 | Convient à | domaine riche, règles partagées, longue durée | nombreuses fonctionnalités indépendantes, équipes en parallèle |
