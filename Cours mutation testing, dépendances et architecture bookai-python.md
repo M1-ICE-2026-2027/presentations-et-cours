@@ -1524,9 +1524,10 @@ que dans la racine de composition et dans l'adaptateur.
 
 - écrire une abstraction minimale avec `Protocol` ;
 - appliquer l'inversion des dépendances (DIP) ;
+- écrire un contrat que toute implémentation respecte (substitution de Liskov, LSP) ;
 - ranger les opérations CRUD des objets du modèle derrière un Repository ;
 - distinguer un Repository d'un port étroit ;
-- reconnaître une abstraction prématurée.
+- repérer une abstraction mal faite.
 
 ### Le besoin, rien de plus
 
@@ -1561,11 +1562,46 @@ flowchart TB
 L'interface `Catalogue` se trouve avec le calcul de prix, pas avec SQLite.
 C'est ce qui s'appelle une **inversion** : la flèche du code source va de l'adaptateur vers le domaine.
 
+### Ce que rapporte une abstraction
+
+Une abstraction claire rapporte trois choses :
+
+| Apport | Dans bookai |
+|--------|-------------|
+| Le comportement porté par les types | `prix_du_livre(isbn: str) -> Decimal` dit ce que le client reçoit. `pyright` refuse une classe qui ne le respecte pas : un `str` en retour, une méthode absente. |
+| Un contrat | la signature, les erreurs levées, les cas limites : ce que toute implémentation promet et ce que tout client peut supposer. Le test de contrat du bloc 10 le vérifie. |
+| Le découplage de l'implémentation | le calcul de prix ignore SQLite. On change d'adaptateur ou on met un fake sans toucher au client. |
+
+Ces apports demandent une abstraction bien faite. Les défauts qui la rendent coûteuse sont listés dans « Quand l'abstraction coûte ».
+
 ### Un contrat qui ne se voit pas
 
 La signature promet un `Decimal`. Elle ne mentionne pas `LivreInconnuError`.
 Le comportement pour un ISBN inconnu fait partie du contrat. Le bloc 3 a montré comment l'écrire dans la signature ;
 le code des blocs 7 à 11 garde l'exception, documentée et testée. Le test de contrat du bloc 10 le fixe pour toutes les implémentations.
+
+#### La substitution de Liskov (LSP)
+
+Le principe de substitution de Liskov (LSP, le L de SOLID) : partout où le client attend un `Catalogue`, toute implémentation convient sans que le client le remarque.
+Une implémentation respecte le contrat quand elle n'exige pas plus de ses entrées et ne promet pas moins en sortie : mêmes erreurs, mêmes garanties.
+
+```python
+class CatalogueQuiTriche:
+    def __init__(self, prix: dict[str, Decimal]) -> None:
+        self._prix = prix
+
+    def prix_du_livre(self, isbn: str) -> Decimal:
+        return self._prix.get(isbn, Decimal(0))      # ISBN inconnu : 0 au lieu de LivreInconnuError
+```
+
+| Implémentation | `pyright` | Test de contrat |
+|----------------|-----------|-----------------|
+| `prix_du_livre` rend un `str` au lieu d'un `Decimal` | refuse | |
+| la méthode `prix_du_livre` est absente | refuse | |
+| `CatalogueQuiTriche` ci-dessus | accepte : la signature est respectée | échoue : l'erreur attendue n'est pas levée |
+
+Les types attrapent les écarts de signature. Le test de contrat attrape les écarts de comportement.
+Ensemble ils tiennent la substitution : le client n'a jamais besoin de `isinstance` pour savoir à quelle implémentation il parle.
 
 ### Repository : les opérations CRUD sur les objets du modèle
 
@@ -1726,13 +1762,22 @@ Le découpage des tables n'entre pas en compte.
 | 11 Catégories de tests | le cas d'usage avec le fake est un test unitaire social ; l'adaptateur SQLite relève de l'intégration |
 | 12 Architecture hexagonale | le port sortant de persistance de l'hexagone. La VSA (découpage par fonctionnalité) laisse chaque tranche choisir : son propre port, ou un accès direct à l'infrastructure de persistance |
 
-### Quand ne pas abstraire
+### Quand l'abstraction coûte
 
-Une abstraction coûte : un fichier de plus, une indirection à lire. Trois règles pour décider :
+Une abstraction claire rapporte plus qu'elle ne coûte. Le coût vient d'une abstraction mal faite. Quatre défauts :
+
+| Défaut | Effet | Dans bookai |
+|--------|-------|-------------|
+| Elle viole la substitution (LSP) | le client doit connaître l'implémentation (`isinstance`) : l'abstraction ne sert plus | un catalogue qui rend `Decimal(0)` pour un ISBN inconnu |
+| Elle laisse fuir l'implémentation | les clients dépendent de la technique : le découplage disparaît | un port avec `execute(sql)`, ou qui rend des lignes |
+| Elle est trop large (ISP) | des implémentations lèvent `NotImplementedError`, autre violation de LSP | un `Catalogue` doté de `ajouter_livre`, `supprimer`, `exporter`, que le calcul de prix n'utilise pas |
+| Elle est devinée à l'avance | sa forme se refait à chaque nouveau besoin | un `Protocol` sans deuxième implémentation ni test qui le réclame |
+
+Une abstraction qui évite ces défauts livre ses trois apports sans contrepartie notable. Trois règles disent quand en créer une :
 
 1. Il existe déjà deux implémentations, ou un test en a besoin. Ici : SQLite et la version en mémoire des tests.
 2. La dépendance sort du processus (base de données, réseau, horloge, système de fichiers).
-3. Rien d'autre ne justifie un `Protocol` : pas d'interface « au cas où ».
+3. Le contrat est clair : on sait écrire ce que toute implémentation promet. Une interface devinée « au cas où » se fige sur une forme qui ne sert à personne.
 
 `Book` n'a pas besoin d'interface : il appartient au domaine. Sa persistance en reçoit une, le Repository.
 
@@ -1740,8 +1785,8 @@ Le Repository applique ces règles aux objets du modèle. Il en faut un dès que
 Un domaine qui garde ses objets en mémoire, comme la `Library` actuelle, n'en a pas besoin.
 
 Avec un ORM, la `Session` de SQLAlchemy tient déjà le rôle d'une collection d'objets et d'une unité de travail.
-Un repository par-dessus a un coût. Il se justifie quand le domaine doit ignorer l'ORM, ou quand les tests veulent un fake en mémoire.
-Sinon l'ORM suffit.
+Un repository par-dessus apporte l'indépendance vis-à-vis de l'ORM et le fake en mémoire. Il se justifie quand le domaine doit ignorer l'ORM,
+ou quand les tests veulent un fake. Si le domaine accepte de dépendre de l'ORM, la `Session` joue déjà le rôle d'abstraction.
 
 ### Exercices
 
@@ -1750,6 +1795,8 @@ Sinon l'ORM suffit.
 2. Écrivez `MembreRepository` pour `LibraryMember` (ajouter, trouver par `member_id`, lister, supprimer). Que devient `Library` ?
 3. Classez ces besoins : repository, port étroit ou aucun port. « Le prix d'un livre », « enregistrer un nouveau livre »,
    « le taux de TVA du jour », « supprimer un membre », « l'heure courante ».
+4. Donnez une implémentation de `LivreRepository` qui respecte la signature et viole la substitution (indice : `supprimer` d'un ISBN absent).
+   `pyright` l'accepte-t-il ? Quel test de contrat la refuse ?
 
 ## 9 - Découplage
 
@@ -2251,7 +2298,7 @@ Une tranche peut aussi garder un port, comme `facturer/catalogue.py` ci-dessus. 
 | Règles métier partagées | naturelles dans le domaine | à placer dans `partage/`, avec discipline |
 | Accès aux données | un repository par objet racine, partagé par les cas d'usage | chaque tranche choisit : requêtes directes dans son handler, ou son propre port |
 | Remplacer une technologie (infrastructure de persistance, framework) | un adaptateur | à refaire tranche par tranche |
-| Risque | abstractions en excès, fichiers de transit | duplication, dérive entre tranches |
+| Risque | abstractions sans contrat propre : fichiers de transit qui recopient une signature | duplication, dérive entre tranches |
 | Convient à | domaine riche, règles partagées, longue durée | nombreuses fonctionnalités indépendantes, équipes en parallèle |
 
 Les deux approches se combinent : une tranche peut avoir une structure hexagonale interne, avec son propre port.
@@ -2291,6 +2338,7 @@ Pour chacun, dites où se trouvent le domaine, les ports et les adaptateurs, ou 
     Au-delà de quelques classes, la racine de composition accueille un conteneur d'injection (`dependency-injector`, `punq`, `injector`, `wireup`, `dishka`, `Depends` de FastAPI).
     Ce conteneur n'a aucun lien avec Docker. Il gère aussi la durée de vie des objets (singleton, scoped, transient). Le domaine l'ignore.
 11. Une abstraction décrit le besoin du client. L'interface appartient au client.
+    Une abstraction claire porte un contrat que toute implémentation respecte (LSP) : le type dit la signature, le test de contrat dit le comportement.
     Pour les opérations CRUD sur les objets du modèle, l'abstraction a un nom : le Repository.
     Il parle le vocabulaire du domaine, rend des objets du domaine et cache l'infrastructure de persistance.
 12. Le stub vérifie l'état, l'espion et le mock vérifient les interactions, le fake rend un comportement réaliste.
