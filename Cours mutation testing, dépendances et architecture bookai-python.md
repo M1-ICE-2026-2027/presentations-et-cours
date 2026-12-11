@@ -29,6 +29,64 @@ puis corriger la conception pas à pas jusqu'à l'architecture hexagonale.
 | 11 | Tests unitaires, sociaux et d'intégration |
 | 12 | Architecture hexagonale et VSA |
 
+### Plan visuel
+
+![Plan du cours en cinq actes](plan-du-cours.svg)
+
+Le même plan en Mermaid :
+
+```mermaid
+flowchart LR
+    subgraph A1["Acte 1 · Mesurer"]
+        direction TB
+        n0["**0** Ouverture et point de départ"]
+        n1["**1** Test de mutation"]
+        n0 --> n1
+    end
+    subgraph A2["Acte 2 · Nettoyer le code"]
+        direction TB
+        n2["**2** Refactoring et chasse aux smells"]
+        n3["**3** Typage"]
+        n4["**4** Typage fort et smells"]
+        n5["**5** Cohésion"]
+        n2 --> n3 --> n4 --> n5
+    end
+    subgraph A3["Acte 3 · Découpler"]
+        direction TB
+        n6["**6** Dépendances"]
+        n7["**7** Injection de dépendances, Factory, Singleton"]
+        n8["**8** Abstractions et Repository"]
+        n9["**9** Découplage"]
+        n6 --> n7 --> n8 --> n9
+    end
+    subgraph A4["Acte 4 · Tester"]
+        direction TB
+        n10["**10** Testabilité : bouchons, espions, mocks, fakes, Testcontainers"]
+        n11["**11** Tests unitaires, sociaux et d'intégration"]
+        n10 --> n11
+    end
+    subgraph A5["Acte 5 · Architecturer"]
+        direction TB
+        n12["**12** Architecture hexagonale et VSA"]
+    end
+
+    n1 --> n2
+    n5 -. Pause .-> n6
+    n9 -. Pause .-> n10
+    n11 --> n12
+
+    classDef a1 fill:#e7ecfd,stroke:#3b5bdb,color:#1e2a4a
+    classDef a2 fill:#dcf5ec,stroke:#0c8f68,color:#1e2a4a
+    classDef a3 fill:#fbe3d2,stroke:#d9480f,color:#1e2a4a
+    classDef a4 fill:#fbe0ea,stroke:#c2255c,color:#1e2a4a
+    classDef a5 fill:#ece5fb,stroke:#7048e8,color:#1e2a4a
+    class n0,n1 a1
+    class n2,n3,n4,n5 a2
+    class n6,n7,n8,n9 a3
+    class n10,n11 a4
+    class n12 a5
+```
+
 Chaque bloc contient de la théorie courte, un exemple tiré de bookai-python et un exercice.
 Le code des blocs 2 à 12 vit dans quatre branches du dépôt (section « Code du cours »). Chaque bloc renvoie aux fichiers concernés.
 
